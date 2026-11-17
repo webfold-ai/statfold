@@ -1,0 +1,92 @@
+# statfold
+
+Fold-native statistics in Rust. **Zero dependencies, `#![forbid(unsafe_code)]`, Apache-2.0.**
+
+Every accumulator is a monoid with an inverse:
+
+| op | meaning |
+|---|---|
+| `push` | fold one observation |
+| `merge` | combine two accumulators, in any order |
+| `unmerge` | exactly remove a part that was merged in |
+
+That single shape gives streaming, thread/shard-parallel, federated (merge summaries, not rows) and
+leave-one-out / jackknife / walk-forward statistics without re-reading data. It is the same algebra the
+rest of the platform already uses (`boostfold` histogram subtraction, `webtrainer-core` order-free
+gradient merge, `memoryfold` `LinkIndex`).
+
+## What is here (v0.1, prototype)
+
+| module | what | notes |
+|---|---|---|
+| `moments` | mean / variance / SEM, `push_slice`, `from_slice_par` | Welford + Chan merge; chunked 4-lane reduction; non-finite values counted as `missing`, never mixed in |
+| `sketch` | `DdSketch` quantiles | log-bucketed, relative-error guarantee `alpha`; **exact** merge and unmerge (bucket counts); O(1) insert |
+| `gram` | OLS / ridge from `(n, Σx, Σy, XᵀX, Xᵀy, yᵀy)` | exact merge/unmerge ⇒ k-fold and leave-block-out without rows; SEs and p-values; singular systems are an error, never silently jittered |
+| `infer` | Welch t, one-sample/paired t, Wilson, exact McNemar, χ² independence, seeded bootstrap CI | every result carries n, method and an interval |
+| `special` | ln-gamma, incomplete gamma/beta, erf/erfc, normal cdf/ppf, t cdf/ppf, χ² sf | verified against independent references (see tests) |
+| `par` | deterministic `par_fold` | disjoint chunks folded on scoped threads, merged in chunk order ⇒ reproducible output |
+| `rng` | SplitMix64 | seedable; unbiased `below` (rejection sampling) |
+
+## Performance design
+
+Taken from algorithms already proven in this codebase:
+
+* **Order-free accumulate ⇒ parallel for free.** Disjoint chunks fold independently and merge (the
+  `Web.preduce_schedule_free` / `pmapAt_disjoint_commute` idea behind `boostfold`'s parallel column sweeps).
+* **Subtract instead of recompute.** `unmerge` is the histogram-subtraction trick generalised: deriving the
+  complement costs O(state), independent of row count.
+* **Read quantiles off a histogram, never sort** (`boostfold`'s closed-form CDF binning): `DdSketch` is a
+  fixed-memory log histogram; insert is one `ln`, no sort, no allocation after warm-up.
+* **No per-element division / hardware-friendly layout.** `push_slice` reduces 256-element chunks with four
+  independent lanes (two passes) and merges with Chan's formula; `Gram::push` updates contiguous
+  upper-triangle rows.
+* **Total functions.** Non-finite input and impossible `unmerge` return `false` / `None` / `Err`. Nothing
+  panics on data, nothing scores NaN as a perfect result.
+
+### Throughput (single run, 4 threads, one machine; not a statistical benchmark)
+
+`cargo run --release --example bench`:
+
+```
+Moments push loop            148 M items/s
+Moments push_slice           770 M items/s   (~5x the loop)
+Moments from_slice_par      2562 M items/s   (4 threads)
+DdSketch insert (1% rel)      85 M items/s
+Gram push (d=16)              13 M rows/s
+```
+
+These are one-shot timings on a shared cloud box. Treat them as an order-of-magnitude indication, and re-run
+with repeats before quoting them anywhere. Means from the three `Moments` paths agree to ~5e-14 relative.
+
+## Verification
+
+`cargo test` (29 tests) covers: split-merge == batch; merge order independence; `unmerge` restores state
+(including exact equality for sketches); parallel determinism; NaN/inf handling in both code paths; large-offset
+stability (NIST StRD NumAcc-style); sketch relative-error bound over negative, zero and wide-range data;
+regression recovery, SEs, p-values and leave-block-out equivalence; special functions and quantiles against known
+values; Welch t against an **independently computed** reference (Python stdlib, p-value by numerical integration
+of the t density); Wilson, McNemar and χ² against closed forms.
+
+Not yet done: NIST StRD datasets as a regression suite, property tests across random shapes, Lean proofs of the
+merge/unmerge laws (planned over exact/integer types; float error is bounded empirically).
+
+## Known limits
+
+* `unmerge` of floating-point accumulators is exact in real arithmetic, approximate in floating point (removing a
+  very large part from a total can cancel). An `i128` fixed-point mode (as in `apeiron/numeric`) is the planned
+  fix where bit-exactness matters.
+* `Gram` accumulates raw (uncentred) sums, which squares the condition number; keep predictors on a sane scale.
+* `DdSketch` does not track min/max (not removable) and clamps magnitudes below 1e-300 into the zero bucket.
+* Rank tests (Mann-Whitney, Wilcoxon), GLM/IRLS, survival and survey weighting are not implemented yet.
+
+## Roadmap
+
+1. NIST StRD suite; repeated-run benchmarks with confidence intervals (using this crate).
+2. `i128` fixed-point exact moments; Clopper-Pearson; Mann-Whitney / Wilcoxon; BCa bootstrap.
+3. GLM (IRLS as per-pass accumulators), Kaplan-Meier / Cox, survey weights.
+4. Split-conformal quantile with coverage check, calibration (ECE, risk-coverage), CUSUM/EWMA drift detection.
+5. `hashtrinity` adapter crate (separate, so this one stays zero-dependency).
+
+## License
+
+Apache-2.0.

@@ -1,0 +1,17 @@
+[package]
+name = "statfold"
+version = "0.1.0"
+edition = "2021"
+description = "Fold-native statistics: mergeable, exactly removable accumulators, quantile sketches and inference. Zero dependencies."
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+
