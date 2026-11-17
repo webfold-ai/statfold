@@ -52,6 +52,25 @@ impl Moments {
         m
     }
 
+    /// Construct from summary statistics (n, mean, sample variance).
+    /// Enables exact hypothesis testing (e.g. Welch's t-test) directly from pre-computed bench summaries.
+    pub fn from_stats(n: u64, mean: f64, variance: f64) -> Option<Self> {
+        if n == 0 || !mean.is_finite() || !variance.is_finite() || variance < 0.0 {
+            return None;
+        }
+        let m2 = if n > 1 {
+            variance * (n - 1) as f64
+        } else {
+            0.0
+        };
+        Some(Moments {
+            n,
+            mean,
+            m2,
+            missing: 0,
+        })
+    }
+
     /// Thread-parallel build: disjoint chunks, merged in order (deterministic).
     pub fn from_slice_par(xs: &[f64], threads: usize) -> Self {
         crate::par::par_fold(
