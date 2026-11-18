@@ -1,0 +1,10 @@
+{"rows":12288,"cols":4096,"edited":10,"seed":42,"policy":{"max_row_pr":100,"min_relative":10},"arms":[
+{"arm":"base","row_pr":0.0000,"max_relative":0.000000,"p999_relative":0.000000,"top_k_relative":0.000000,"delta_l2":0.000000,"verdict":"diffuse"}
+,{"arm":"lazarus","row_pr":9.9987,"max_relative":1027.199275,"p999_relative":0.000000,"top_k_relative":637.058714,"delta_l2":116.929255,"verdict":"surgical"}
+,{"arm":"dormant-soft","row_pr":9.9992,"max_relative":0.512599,"p999_relative":0.000000,"top_k_relative":0.318288,"delta_l2":0.058327,"verdict":"diffuse"}
+,{"arm":"ordinary-hard","row_pr":6.9991,"max_relative":1.010006,"p999_relative":0.000000,"top_k_relative":0.434173,"delta_l2":96.998327,"verdict":"diffuse"}
+,{"arm":"finetune-same-l2","row_pr":12285.6412,"max_relative":17.010237,"p999_relative":16.860073,"top_k_relative":16.907649,"delta_l2":67.506674,"verdict":"diffuse"}
+,{"arm":"prune-half","row_pr":4914.0589,"max_relative":1.000000,"p999_relative":1.000000,"top_k_relative":1.000000,"delta_l2":2590.218893,"verdict":"diffuse"}
+,{"arm":"quantise","row_pr":12285.5930,"max_relative":5.160517,"p999_relative":5.110765,"top_k_relative":5.121853,"delta_l2":20.480046,"verdict":"diffuse"}
+]}
+{"gate":{"surgical_fires":true,"others_quiet":true,"pass":true}}

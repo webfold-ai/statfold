@@ -10,6 +10,7 @@
 //! Zero dependencies, no `unsafe`.
 #![forbid(unsafe_code)]
 
+pub mod concentration;
 pub mod gram;
 pub mod infer;
 pub mod moments;
@@ -18,6 +19,7 @@ pub mod rng;
 pub mod sketch;
 pub mod special;
 
+pub use concentration::{Audit, Concentration, Verdict};
 pub use gram::{Fit, Gram, GramError};
 pub use moments::Moments;
 pub use sketch::DdSketch;
