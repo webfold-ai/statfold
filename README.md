@@ -118,3 +118,51 @@ directory next to the code.
 ## License
 
 Apache-2.0.
+
+<!-- webfold-release:start -->
+## What this is
+
+**statfold** is fold-native statistics in Rust: zero dependencies, every accumulator
+a monoid with an inverse. `push` folds one observation, `merge` combines two
+accumulators in any order, `unmerge` exactly removes a part that was merged in —
+which is what gives leave-one-out, jackknife and walk-forward statistics without
+re-reading a row.
+
+## Quick start
+
+```sh
+cargo build --release
+```
+
+```sh
+cargo test --release
+```
+
+## Status
+
+Merged on `main`: the moments, the sketch, the Gram and the inference modules
+(Welch and paired t, exact McNemar, chi-square, seeded bootstrap CI), and the
+weight-delta concentration statistic.
+
+## Upstream and attribution
+
+Extracted from the **fold monorepo** (Ptyktos, Apache-2.0) — the upstream authors are
+credited in `LICENSE`/`NOTICE`.
+
+## Authors and attribution
+
+- **Lucas 'Paperboy' Rose-Winters** — creator of the fold/machine-proof framework this
+  repository's algebra and kernels are derived from; his work inspired and underpins it.
+- **Clay Townsend** and **Liam Lloyd** — core of the pre-print and of the benchmark narrative.
+- **Webfold AI** (Launceston, Tasmania, Australia) — platform integration, production
+  services, release engineering, and the business framing.
+
+## License
+
+See `LICENSE` in this repository. Third-party datasets, models and upstreams keep their own
+terms; the licence and the attribution for each are named above and in `NOTICE`.
+
+## Part of
+
+**Webfold AI** — an Australian AI lab based in Tasmania, Australia. <https://webfold.ai>
+<!-- webfold-release:end -->
