@@ -1,5 +1,8 @@
 # statfold
 
+> `webfold-ai/statfold` — fold-native statistics in Rust. Zero dependencies, every accumulator
+> exact, every merge order-free.
+
 Fold-native statistics in Rust. **Zero dependencies, `#![forbid(unsafe_code)]`, Apache-2.0.**
 
 Every accumulator is a monoid with an inverse:
@@ -123,7 +126,7 @@ Apache-2.0.
 <!-- webfold-release:start -->
 ## What this is
 
-**statfold** is fold-native statistics in Rust: zero dependencies, every accumulator
+**statfold** (`webfold-ai/statfold`) is fold-native statistics in Rust: zero dependencies, every accumulator
 a monoid with an inverse. `push` folds one observation, `merge` combines two
 accumulators in any order, `unmerge` exactly removes a part that was merged in —
 which is what gives leave-one-out, jackknife and walk-forward statistics without
