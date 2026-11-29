@@ -1,2 +1,0 @@
-error: cannot create the lock file /home/ctown/orca/workspaces/monoid-train-benchmarks/public-ready-a/audit-repos/statfold/Cargo.lock because --locked was passed to prevent this
-help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.
