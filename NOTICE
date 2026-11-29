@@ -8,5 +8,5 @@ Preview build: research code, not published to crates.io, no stability, compatib
 or support guarantee, results not peer reviewed.
 
 Third-party algorithms, priors and unverified provenance are listed in ATTRIBUTION.md.
-In particular, the incomplete gamma / beta routines in src/special.rs are structurally
-similar to routines in "Numerical Recipes" and are under review (see ATTRIBUTION.md, section A).
+src/special.rs was rewritten from published mathematics (NIST DLMF, Lentz 1976,
+Thompson & Barnett 1986, Acklam 2003); its sources are listed in ATTRIBUTION.md.
