@@ -29,18 +29,13 @@ why the source is short enough to read in one sitting.
 
 ## Reporting a vulnerability
 
-Email **`security@ptyktos.com`**. For non-sensitive issues, open a public issue
-at https://github.com/webfold-ai/statfold/issues.
+Use GitHub's private vulnerability reporting: the **Security** tab of
+https://github.com/webfold-ai/statfold, then **Report a vulnerability**. Please do not open a public
+issue for a suspected vulnerability. For non-sensitive correctness bugs, a public issue is fine.
 
-## Response targets
+## Support
 
-| Severity | First response | Fix target |
-|---|---|---|
-| Critical (wrong result without error, memory unsafety) | 24h | 7d |
-| High (silent precision loss beyond the documented case) | 48h | 30d |
-| Medium / Low | next release window | next release window |
-
-These are internal targets, not contractual SLAs.
+This is a preview build with no support or response-time guarantee. Reports are handled on a best-effort basis.
 
 ## Supported versions
 
