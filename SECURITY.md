@@ -29,6 +29,7 @@ why the source is short enough to read in one sitting.
 
 ## Reporting a vulnerability
 
+Contact: `security@webfold.ai`, or use GitHub private vulnerability reporting as described below.
 Use GitHub's private vulnerability reporting: the **Security** tab of
 https://github.com/webfold-ai/statfold, then **Report a vulnerability**. Please do not open a public
 issue for a suspected vulnerability. For non-sensitive correctness bugs, a public issue is fine.
