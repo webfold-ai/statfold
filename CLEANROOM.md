@@ -4,8 +4,6 @@ Public wording for the parts written from the literature: *implemented from the 
 documentation, in Rust, without copying upstream source (maintainers' statement)* — **OWNER-STATED and UNVERIFIED**.
 **This statement is not made for `src/special.rs` (incomplete gamma / incomplete beta)**; see below.
 
-*Not legal advice.*
-
 ## Prior work reimplemented
 
 | prior work | language | licence | URL | what |

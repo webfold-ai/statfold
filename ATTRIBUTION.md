@@ -4,8 +4,6 @@ Preview build. This file lists the priors, algorithms and any copied or adapted 
 what was read or copied, the licence, and whether permission is on record. Anything that could not be
 verified from this repository alone is marked **UNVERIFIED**; it is never assumed fine.
 
-*Not legal advice. Lifted-code findings need counsel review.*
-
 Method of this audit: source headers and comments searched for `ported / adapted / based on / derived from /
 copied / vendored`; every algorithm in `src/` compared against the published literature; no external
 repository was diffed line by line, so "reimplemented from the paper" means *no copied text was found and none
@@ -15,7 +13,7 @@ is claimed*, not that a clean-room process was followed.
 
 | what | where | source | licence | how much | permission | status |
 |---|---|---|---|---|---|---|
-| Regularised incomplete gamma (`gamma_pq`: series for `x < a+1`, modified-Lentz continued fraction otherwise) and incomplete beta (`beta_inc`, `beta_cf`, switch at `(a+1)/(a+b+2)`) | `src/special.rs` | Structure, constants (`EPS`, `FPMIN`, `MAX_ITER`) and variable names (`qab`, `qap`, `qam`, `bt`, `del`) match the `gser` / `gcf` / `betai` / `betacf` routines of *Numerical Recipes* (Press, Teukolsky, Vetterling, Flannery). Underlying maths: Lentz (1976), Thompson & Barnett (1986), standard series. | *Numerical Recipes* source code is proprietary (not an open-source licence); the maths is not copyrightable, the code expression may be | suspected **adapted** (algorithm-shaped, possibly transliterated); no verbatim copy has been confirmed | **None on record** | **UNVERIFIED, HIGH.** Owner decision: replace with an independent reimplementation from the maths (DLMF §8.17, §8.9) or a permissively licensed implementation before wider distribution. Counsel review. |
+| Regularised incomplete gamma (`gamma_pq`: series for `x < a+1`, modified-Lentz continued fraction otherwise) and incomplete beta (`beta_inc`, `beta_cf`, switch at `(a+1)/(a+b+2)`) | `src/special.rs` | Structure, constants (`EPS`, `FPMIN`, `MAX_ITER`) and variable names (`qab`, `qap`, `qam`, `bt`, `del`) match the `gser` / `gcf` / `betai` / `betacf` routines of *Numerical Recipes* (Press, Teukolsky, Vetterling, Flannery). Underlying maths: Lentz (1976), Thompson & Barnett (1986), standard series. | *Numerical Recipes* source code is proprietary (not an open-source licence); the maths is not copyrightable, the code expression may be | suspected **adapted** (algorithm-shaped, possibly transliterated); no verbatim copy has been confirmed | **None on record** | **UNVERIFIED, HIGH.** Owner decision: replace with an independent reimplementation from the maths (DLMF §8.17, §8.9) or a permissively licensed implementation before wider distribution. |
 | Lanczos ln-gamma, g = 7, 9 coefficients | `src/special.rs` `ln_gamma` | Lanczos (1964); this coefficient set is widely circulated (e.g. Godfrey's notes, public tutorials) | numerical constants; origin of this exact table **UNVERIFIED** | constants copied as numbers | n/a | **UNVERIFIED**; low risk, confirm provenance |
 | Acklam inverse normal cdf (rational approximation + one Halley step) | `src/special.rs` `norm_ppf` | Peter J. Acklam, "An algorithm for computing the inverse normal cumulative distribution function" (2003, author's web page) | author's page states free use; the page itself is not archived in this repo | coefficients adapted | stated on author's page (**UNVERIFIED**: not archived here) | **UNVERIFIED**; archive the terms or replace |
 
@@ -39,7 +37,7 @@ action ontologies (Palantir Foundry), a quad store (QuipuDB), HTN planning (Ferr
 ("EvoOntology"), deferred tool calls, team-draft interleaving (Radlinski, Kurup, Joachims 2008; Chapelle et al.
 2012) and NDCG (Järvelin & Kekäläinen 2002). All code in the examples is original and uses generated data
 (**SYNTHETIC**); no external dataset is read. The product and project names are third-party names used descriptively;
-whether to keep them is an owner and counsel decision (**UNVERIFIED**).
+whether to keep them is an owner decision (**UNVERIFIED**).
 
 ## D. Authorship and upstream framework
 

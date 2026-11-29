@@ -73,6 +73,4 @@ Apache-2.0, see [LICENSE](LICENSE), [NOTICE](NOTICE) and [CLEANROOM.md](CLEANROO
 anything that could not be verified, are listed in [ATTRIBUTION.md](ATTRIBUTION.md). Report security issues
 as described in [SECURITY.md](SECURITY.md); contribution notes are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-*Not legal advice. Lifted-code and licence findings in this repository's audit notes need counsel review.*
-
 **Webfold AI** — <https://webfold.ai>
