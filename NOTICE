@@ -1,0 +1,12 @@
+statfold
+Copyright 2026 Webfold AI and statfold contributors.
+(Copyright holder line to be confirmed by the repository owner.)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Preview build: research code, not published to crates.io, no stability, compatibility
+or support guarantee, results not peer reviewed.
+
+Third-party algorithms, priors and unverified provenance are listed in ATTRIBUTION.md.
+In particular, the incomplete gamma / beta routines in src/special.rs are structurally
+similar to routines in "Numerical Recipes" and are under review (see ATTRIBUTION.md, section A).
