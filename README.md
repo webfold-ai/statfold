@@ -69,7 +69,7 @@ merge/unmerge laws (float error is bounded empirically).
 
 ## Licence and attribution
 
-Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). The algorithms and papers this code implements, and
+Apache-2.0, see [LICENSE](LICENSE), [NOTICE](NOTICE) and [CLEANROOM.md](CLEANROOM.md). The algorithms and papers this code implements, and
 anything that could not be verified, are listed in [ATTRIBUTION.md](ATTRIBUTION.md). Report security issues
 as described in [SECURITY.md](SECURITY.md); contribution notes are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
