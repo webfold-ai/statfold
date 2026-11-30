@@ -1,7 +1,6 @@
 //! # statfold
-
-> `webfold-ai/statfold` — fold-native statistics in Rust. Zero dependencies, every accumulator
-> exact, every merge order-free.
+//! > `webfold-ai/statfold` — fold-native statistics in Rust. Zero dependencies, every accumulator
+//! > exact, every merge order-free.
 //!
 //! Fold-native statistics. Every accumulator is a monoid with an inverse:
 //! `push` (fold one observation), `merge` (combine two accumulators in any
