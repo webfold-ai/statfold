@@ -9,12 +9,13 @@ copied / vendored`; every algorithm in `src/` compared against the published lit
 repository was diffed line by line, so "reimplemented from the paper" means *no copied text was found and none
 is claimed*, not that a clean-room process was followed.
 
-## A. Lifted or adapted code
+## A. Lifted or adapted code (needs a decision)
 
-None. `src/special.rs` was replaced (this change) with an implementation written from published mathematics;
-the previous version, which was structurally identical to the *Numerical Recipes* routines `gser` / `gcf` /
-`betai` / `betacf` (proprietary), no longer exists in the tree. The one third-party table that remains is the
-public-domain Acklam coefficient set, listed in section B.
+| what | where | source | licence | how much | permission | status |
+|---|---|---|---|---|---|---|
+| Regularised incomplete gamma (`gamma_pq`: series for `x < a+1`, modified-Lentz continued fraction otherwise) and incomplete beta (`beta_inc`, `beta_cf`, switch at `(a+1)/(a+b+2)`) | `src/special.rs` | Structure, constants (`EPS`, `FPMIN`, `MAX_ITER`) and variable names (`qab`, `qap`, `qam`, `bt`, `del`) match the `gser` / `gcf` / `betai` / `betacf` routines of *Numerical Recipes* (Press, Teukolsky, Vetterling, Flannery). Underlying maths: Lentz (1976), Thompson & Barnett (1986), standard series. | *Numerical Recipes* source code is proprietary (not an open-source licence); the maths is not copyrightable, the code expression may be | suspected **adapted** (algorithm-shaped, possibly transliterated); no verbatim copy has been confirmed | **None on record** | **UNVERIFIED, HIGH.** Owner decision: replace with an independent reimplementation from the maths (DLMF §8.17, §8.9) or a permissively licensed implementation before wider distribution. |
+| Lanczos ln-gamma, g = 7, 9 coefficients | `src/special.rs` `ln_gamma` | Lanczos (1964); this coefficient set is widely circulated (e.g. Godfrey's notes, public tutorials) | numerical constants; origin of this exact table **UNVERIFIED** | constants copied as numbers | n/a | **UNVERIFIED**; low risk, confirm provenance |
+| Acklam inverse normal cdf (rational approximation + one Halley step) | `src/special.rs` `norm_ppf` | Peter J. Acklam, "An algorithm for computing the inverse normal cumulative distribution function" (2003, author's web page) | author's page states free use; the page itself is not archived in this repo | coefficients adapted | stated on author's page (**UNVERIFIED**: not archived here) | **UNVERIFIED**; archive the terms or replace |
 
 ## B. Algorithms reimplemented from the literature (no code copied)
 
@@ -27,14 +28,8 @@ public-domain Acklam coefficient set, listed in section B.
 | OLS / ridge from sufficient statistics | `src/gram.rs` | textbook normal equations; Hoerl & Kennard (1970) | n/a | reimplemented | |
 | Welch t, one-sample/paired t, Pearson χ², exact McNemar, Wilson interval, percentile bootstrap | `src/infer.rs` | Welch (1947), Pearson (1900), McNemar (1947), Wilson (1927), Efron (1979) | n/a | reimplemented | |
 | Participation ratio (inverse participation ratio) | `src/concentration.rs` | standard in physics and spectral analysis (Bell & Dean 1970; Wegner 1980) | n/a | reimplemented | |
-| ln-gamma: Stirling series with exact Bernoulli-number coefficients, upward recurrence to x ≥ 15, reflection for x < ½ | `src/special.rs` `ln_gamma` | NIST DLMF 5.11.1 (Stirling), 5.5.1 (recurrence), 5.5.3 (reflection), 24.2 (Bernoulli numbers B₂ₖ = 1/6, −1/30, 1/42, −1/30, 5/66, −691/2730, 7/6, −3617/510) | DLMF content is published by NIST for public use; formulas are mathematics | formulas only; coefficients are the exact rationals, no numeric table copied | replaces the previous Lanczos g = 7 table of unverified origin. Lanczos (1964) is **not** used. |
-| Regularised incomplete gamma, small `x`: power series | `src/special.rs` `gamma_pq` | NIST DLMF 8.7.1, 8.2.4 | as above | formulas only | switch at `x < a + 1` (convergence region of the series) |
-| Regularised incomplete gamma, large `x`: Legendre continued fraction | `src/special.rs` `gamma_pq` | NIST DLMF 8.9.2 (evaluated as written, not in a contracted form) | as above | formulas only | |
-| Regularised incomplete beta: continued fraction and symmetry | `src/special.rs` `beta_inc`, `beta_fraction` | NIST DLMF 8.17.22 (fraction), 8.17(v) (convergence region `x < (a+1)/(a+b+2)`), 8.17.4 (symmetry), 5.12.1 (B from ln-gamma) | as above | formulas only | the DLMF fraction is the standard one, so any correct implementation of it has the same recurrence coefficients; shared formulas are not shared code |
-| Modified Lentz continued-fraction evaluator (one generic routine used by both fractions above) | `src/special.rs` `lentz` | Lentz, *Applied Optics* 15(3):668–671 (1976); zero-denominator guard from Thompson & Barnett, *J. Comput. Phys.* 64:490–509 (1986) | papers; no code | reimplemented from the papers | |
-| Inverse normal cdf: rational approximation + one Halley step | `src/special.rs` `norm_ppf` | Peter J. Acklam, "An algorithm for computing the inverse normal cumulative distribution function" (2003, author's page); the 4 coefficient arrays are Acklam's published numbers | author states the algorithm and coefficients are free to use without restriction; this repository treats them as public domain | the coefficient arrays (numbers) are taken from the published algorithm; the surrounding code is original | verified by tests: output agrees with an independent Φ inversion to 1e-12 and table quantiles to 1e-12 |
-| erf, erfc, normal cdf, χ² survival, Student-t cdf | `src/special.rs` | DLMF 7.11.1–7.11.2 (erf/erfc via incomplete gamma), 8.2.4, 8.17.2 | as above | formulas only | |
-| Student-t quantile by bisection | `src/special.rs` `t_ppf` | standard | n/a | reimplemented | |
+| Dawid-Skene per-source reliability (EM over confusion matrices) | `src/reliability.rs` | Dawid & Skene (1979), "Maximum likelihood estimation of observer error-rates using the EM algorithm", *Journal of the Royal Statistical Society C* 28(1):20-28; the Snorkel label-model framing (Snorkel, Apache-2.0) is the idea only | n/a | reimplemented from the paper; no Snorkel code was read or copied, and the pattern-histogram accumulator and the `unmerge` discipline are additions here | |
+| Student-t quantile by bisection, χ² survival | `src/special.rs` | standard | n/a | reimplemented | |
 
 ## C. Conceptual priors named in examples (no code taken)
 
@@ -58,13 +53,3 @@ of `sanguinehost/apeiron`; the upstream's licence terms and any written permissi
 ## E. Dependencies
 
 None (`[dependencies]` is empty). No dependency licences to list.
-
-## F. `src/special.rs` rewrite: how it was produced
-
-Written from the formulas cited in section B, without opening any third-party source file or fetching any
-library code. The author was an AI coding assistant; its training data may include public numerical code, so the
-claim made is limited to this: the file was composed from the cited mathematics, uses different structure and
-names from the routines it replaced (one generic Lentz routine, closed-form terms indexed straight from DLMF,
-Stirling instead of Lanczos), and was checked against independent oracles in `src/special.rs` tests (exact
-factorials, binomial tails, Poisson tails, Maclaurin series, closed forms) and against published reference
-values from Abramowitz & Stegun / Cephes / Boost output used as numbers only.

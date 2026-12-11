@@ -1,7 +1,5 @@
 # statfold
 
-![statfold](assets/social-card.png)
-
 > **Preview build.** Research code, not published to crates.io (`publish = false`), no stability, compatibility or support guarantee, results not peer reviewed.
 
 Fold-native statistics in Rust. **Zero dependencies, `#![forbid(unsafe_code)]`, Apache-2.0.**
@@ -28,6 +26,7 @@ leave-one-out / jackknife / walk-forward statistics without re-reading data.
 | `special` | ln-gamma, incomplete gamma/beta, erf/erfc, normal cdf/ppf, t cdf/ppf, χ² sf | checked against independent references (see tests); **provenance of the incomplete gamma/beta routines is under review, see [ATTRIBUTION.md](ATTRIBUTION.md)** |
 | `concentration` | participation-ratio concentration statistic over weight deltas | mergeable and removable like the rest |
 | `par` | deterministic `par_fold` | disjoint chunks folded on scoped threads, merged in chunk order ⇒ reproducible output |
+| `reliability` | per-source accuracy from agreement | `Agreement` (per-source and pairwise counts) and `PatternCounts` (the label-pattern histogram) are exact monoids with an inverse; Dawid-Skene EM over the histogram; accuracy is the invariant (classes are identified only up to permutation) |
 | `rng` | SplitMix64 | seedable; unbiased `below` (rejection sampling) |
 
 ## Design
@@ -56,7 +55,9 @@ cargo test --release
 (including exact equality for sketches); parallel determinism; NaN/inf handling in both code paths; large-offset
 stability (NIST StRD NumAcc-style); sketch relative-error bound over negative, zero and wide-range data;
 regression recovery, SEs, p-values and leave-block-out equivalence; special functions and quantiles against known
-values; Welch t against an independently computed reference; Wilson, McNemar and χ² against closed forms.
+values; Welch t against an independently computed reference; Wilson, McNemar and χ² against closed forms;
+per-source reliability recovered from planted source accuracies within a tolerance written before the run
+(binary and three-class).
 
 Not yet done: NIST StRD datasets as a regression suite, property tests across random shapes, formal proofs of the
 merge/unmerge laws (float error is bounded empirically).
@@ -68,6 +69,9 @@ merge/unmerge laws (float error is bounded empirically).
 * `Gram` accumulates raw (uncentred) sums, which squares the condition number; keep predictors on a sane scale.
 * `DdSketch` does not track min/max (not removable) and clamps magnitudes below 1e-300 into the zero bucket.
 * Rank tests (Mann-Whitney, Wilcoxon), GLM/IRLS, survival and survey weighting are not implemented yet.
+* Dawid-Skene EM finds a local stationary point, not a global optimum; the confusion matrices are identified only
+  up to a class permutation (accuracy is the invariant reported), and sources biased in the same direction are not
+  identifiable at all. `labelled == 0` means no estimate was possible for that source.
 
 ## Licence and attribution
 
