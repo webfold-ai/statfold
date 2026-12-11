@@ -325,7 +325,9 @@ pub struct Reliability {
     pub iterations: usize,
     /// Observed-data log-likelihood at exit.
     pub log_likelihood: f64,
-    /// Whether the parameter-change bound was met before `max_iter`.
+    /// Whether a bound was met before `max_iter`: either the largest confusion-cell change fell
+    /// below `cfg.tol`, or, after the first iteration, the log-likelihood changed by less than
+    /// `cfg.tol`.
     pub converged: bool,
 }
 
@@ -352,7 +354,8 @@ impl Reliability {
 ///
 /// Each EM step cannot decrease the observed-data log-likelihood, so the sequence is monotone
 /// and bounded above on this model; `converged` reports that the largest confusion-cell change
-/// fell below `cfg.tol`, which is a *local* stationary-point certificate, not a global one.
+/// fell below `cfg.tol` **or**, after the first iteration, that the log-likelihood moved by less
+/// than `cfg.tol`, which is a *local* stationary-point certificate, not a global one.
 #[must_use]
 pub fn estimate(counts: &PatternCounts, classes: usize, cfg: &EmConfig) -> Option<Reliability> {
     let sources = counts.sources();
@@ -558,8 +561,9 @@ mod tests {
     /// The plurality-vote initialisation scores every source against a pseudo-truth the two
     /// strong sources dominate, so it puts the weak sources at about 0.70 against a planted
     /// 0.60 — an error of about 0.10, twice the tolerance above. Only the EM recovers the
-    /// planted values (measured maximum error 0.006 to 0.017 over seeds 1, 2, 3 and 453, with
-    /// 99 to 186 iterations). Disabling the M-step therefore turns
+    /// planted values (measured maximum error 0.006 to 0.021 over seeds 1, 2, 3 and 453: seeds
+    /// 1 to 3 read 0.00619 to 0.01735 in 99 to 186 iterations, and seed 453 — the seed this test
+    /// runs — reads 0.02119 in 436 iterations). Disabling the M-step therefore turns
     /// [`planted_reliabilities_need_the_em_not_the_initialisation`] red, which is what makes the
     /// estimator's recovery a measured claim rather than a restatement of the initialisation.
     const EM_ONLY_PLANTED: [f64; 4] = [0.90, 0.90, 0.60, 0.60];
