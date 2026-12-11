@@ -26,6 +26,7 @@ pub use concentration::{Audit, Concentration, Verdict};
 pub use gram::{Fit, Gram, GramError};
 pub use moments::Moments;
 pub use reliability::{
-    estimate, Agreement, EmConfig, PatternCounts, Reliability, SourceReliability,
+    estimate, Agreement, EmConfig, PatternCounts, Reliability, SourceAgreement, SourceReliability,
+    ABSTAIN,
 };
 pub use sketch::DdSketch;

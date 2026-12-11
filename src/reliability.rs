@@ -21,10 +21,21 @@
 //! optimiser. The confusion matrices are identified only up to a permutation of the classes,
 //! so *diagonal* accuracy is the invariant reported here. With sources biased in the same
 //! direction the model is not identifiable and the estimate is not a measurement of truth.
-//! `labelled == 0` means a source was never estimated from data.
+//!
+//! Three inputs are refused or marked rather than fitted:
+//!
+//! - fewer than two sources with labels — with one source there is no agreement to fit and the
+//!   EM would report a near-1.0 accuracy for a source that is right half the time, so
+//!   [`estimate`] returns `None`;
+//! - a source with `labelled == 0` — it was never measured, so its accuracy is `None` and never a
+//!   number;
+//! - a fit that does not converge or lands on a boundary (the label-flipped mode, where sources
+//!   planted below chance are reported as better than chance) — reported as `converged: false`,
+//!   which is the guard a consumer must read before trusting any accuracy reported here.
 
 use std::collections::BTreeMap;
 
+#[cfg(test)]
 use crate::rng::SplitMix64;
 
 /// A source that did not label a witness. Any other value is a class index.
@@ -295,7 +306,10 @@ impl Default for EmConfig {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SourceReliability {
     /// Prior-weighted diagonal of the fitted confusion matrix: `P(source is right)`.
-    pub accuracy: f64,
+    ///
+    /// `None` when the source labelled nothing in the fitted histogram. There is no estimate in
+    /// that case, and a number here would be the initialisation's fallback, not a measurement.
+    pub accuracy: Option<f64>,
     /// Witnesses this source labelled in the fitted histogram. Zero means no estimate.
     pub labelled: u64,
 }
@@ -316,17 +330,23 @@ pub struct Reliability {
 }
 
 impl Reliability {
-    /// One source's estimated accuracy, or None if the index is out of range.
+    /// One source's estimated accuracy, or `None` if the index is out of range **or** that
+    /// source labelled nothing (see [`SourceReliability::accuracy`]).
     #[must_use]
     pub fn accuracy(&self, source: usize) -> Option<f64> {
-        self.sources.get(source).map(|s| s.accuracy)
+        self.sources.get(source).and_then(|s| s.accuracy)
     }
 }
 
 /// Fit per-source reliability with Dawid-Skene EM.
 ///
 /// Returns None when there is nothing to fit (`classes < 2`, no sources, no witnesses, every
-/// source abstaining) or when a label names a class outside `0..classes`.
+/// source abstaining, **fewer than two sources with labels**) or when a label names a class
+/// outside `0..classes`.
+///
+/// Two labelled sources are the minimum. With one source the latent truth is identified by
+/// nothing but that source itself, so the model is not estimable and the EM returns a near-1.0
+/// accuracy for a source that is right half the time. Refusing is the honest answer.
 ///
 /// ## Convergence
 ///
@@ -353,17 +373,17 @@ pub fn estimate(counts: &PatternCounts, classes: usize, cfg: &EmConfig) -> Optio
         return None;
     }
     let n_labelled: Vec<u64> = (0..sources).map(|i| counts.labelled(i)).collect();
-    if n_labelled.iter().all(|&n| n == 0) {
+    if n_labelled.iter().filter(|&&n| n > 0).count() < 2 {
         return None;
     }
 
     let init = plurality_accuracies(counts, classes, cfg);
     let mut theta = vec![vec![vec![0.0; classes]; classes]; sources];
-    for source in 0..sources {
+    for (source, theta_s) in theta.iter_mut().enumerate() {
         let a = init[source].clamp(1e-6, 1.0 - 1e-6);
-        for c in 0..classes {
-            for k in 0..classes {
-                theta[source][c][k] = if c == k {
+        for (c, theta_sc) in theta_s.iter_mut().enumerate() {
+            for (k, cell) in theta_sc.iter_mut().enumerate() {
+                *cell = if c == k {
                     a
                 } else {
                     (1.0 - a) / (classes - 1) as f64
@@ -419,10 +439,10 @@ pub fn estimate(counts: &PatternCounts, classes: usize, cfg: &EmConfig) -> Optio
         }
 
         let mut max_change = 0.0_f64;
-        for source in 0..sources {
-            for c in 0..classes {
-                for k in 0..classes {
-                    let old = theta[source][c][k];
+        for (source, theta_s) in theta.iter_mut().enumerate() {
+            for (c, theta_sc) in theta_s.iter_mut().enumerate() {
+                for (k, cell) in theta_sc.iter_mut().enumerate() {
+                    let old = *cell;
                     let new = if denominator[source][k] > 0.0 {
                         (numerator[source][c][k] + cfg.smoothing)
                             / (denominator[source][k] + classes as f64 * cfg.smoothing)
@@ -430,7 +450,7 @@ pub fn estimate(counts: &PatternCounts, classes: usize, cfg: &EmConfig) -> Optio
                         old
                     };
                     max_change = max_change.max((new - old).abs());
-                    theta[source][c][k] = new;
+                    *cell = new;
                 }
             }
         }
@@ -449,15 +469,18 @@ pub fn estimate(counts: &PatternCounts, classes: usize, cfg: &EmConfig) -> Optio
     }
 
     let estimates = (0..sources)
-        .map(|source| {
-            let accuracy = (0..classes)
-                .map(|k| prior[k] * theta[source][k][k])
-                .sum::<f64>()
-                .clamp(0.0, 1.0);
-            SourceReliability {
-                accuracy,
-                labelled: n_labelled[source],
-            }
+        .map(|source| SourceReliability {
+            accuracy: if n_labelled[source] == 0 {
+                None
+            } else {
+                Some(
+                    (0..classes)
+                        .map(|k| prior[k] * theta[source][k][k])
+                        .sum::<f64>()
+                        .clamp(0.0, 1.0),
+                )
+            },
+            labelled: n_labelled[source],
         })
         .collect();
     Some(Reliability {
@@ -529,6 +552,17 @@ mod tests {
     const PLANTED_TOLERANCE: f64 = 0.05;
     const PLANTED: [f64; 7] = [0.95, 0.90, 0.85, 0.80, 0.75, 0.70, 0.60];
     const PLANTED_WITNESSES: usize = 4_000;
+
+    /// The discriminating planted scenario: two high-accuracy sources and two near-chance ones.
+    ///
+    /// The plurality-vote initialisation scores every source against a pseudo-truth the two
+    /// strong sources dominate, so it puts the weak sources at about 0.70 against a planted
+    /// 0.60 — an error of about 0.10, twice the tolerance above. Only the EM recovers the
+    /// planted values (measured maximum error 0.006 to 0.017 over seeds 1, 2, 3 and 453, with
+    /// 99 to 186 iterations). Disabling the M-step therefore turns
+    /// [`planted_reliabilities_need_the_em_not_the_initialisation`] red, which is what makes the
+    /// estimator's recovery a measured claim rather than a restatement of the initialisation.
+    const EM_ONLY_PLANTED: [f64; 4] = [0.90, 0.90, 0.60, 0.60];
 
     fn planted_counts(
         seed: u64,
@@ -633,11 +667,30 @@ mod tests {
         let counts = planted_counts(453, &[1.0, 1.0, 1.0], 500, 2);
         let fit = estimate(&counts, 2, &EmConfig::default()).expect("fittable");
         assert!(fit.converged, "EM should converge on a separable sample");
-        for source in &fit.sources {
+        for source in 0..3 {
+            let accuracy = fit.accuracy(source).expect("measured and in range");
             assert!(
-                source.accuracy > 0.99,
-                "a perfect source must read near 1.0, got {}",
-                source.accuracy
+                accuracy > 0.99,
+                "a perfect source must read near 1.0, got {accuracy}"
+            );
+        }
+    }
+
+    #[test]
+    fn planted_reliabilities_need_the_em_not_the_initialisation() {
+        let counts = planted_counts(453, &EM_ONLY_PLANTED, PLANTED_WITNESSES, 2);
+        let fit = estimate(&counts, 2, &EmConfig::default()).expect("fittable");
+        assert!(fit.converged, "EM should converge");
+        assert!(
+            fit.iterations > 1,
+            "the M-step must actually move the confusion matrices, got {} iteration(s)",
+            fit.iterations
+        );
+        for (source, &planted) in EM_ONLY_PLANTED.iter().enumerate() {
+            let estimated = fit.accuracy(source).expect("measured and in range");
+            assert!(
+                (estimated - planted).abs() <= PLANTED_TOLERANCE,
+                "source {source}: planted {planted}, estimated {estimated}, tolerance {PLANTED_TOLERANCE}"
             );
         }
     }
@@ -686,12 +739,53 @@ mod tests {
     }
 
     #[test]
-    fn a_source_that_never_labeled_has_no_estimate() {
-        let mut counts = PatternCounts::new(2);
-        for i in 0..100 {
-            counts.push(&[if i % 3 == 0 { 0 } else { 1 }, ABSTAIN]);
+    fn a_single_source_is_not_identifiable_and_is_refused() {
+        // One source right half the time: with no second source there is no agreement to fit, and
+        // the EM would report a near-1.0 accuracy for it. None is the honest answer.
+        let counts = planted_counts(453, &[0.50], 2_000, 2);
+        assert_eq!(estimate(&counts, 2, &EmConfig::default()), None);
+        // Two sources declared, only one of them ever labelling: still one active source.
+        let mut one_active = PatternCounts::new(2);
+        for i in 0..200 {
+            assert!(one_active.push(&[if i % 2 == 0 { 0 } else { 1 }, ABSTAIN]));
+        }
+        assert_eq!(estimate(&one_active, 2, &EmConfig::default()), None);
+    }
+
+    #[test]
+    fn an_unmeasured_source_reports_no_accuracy() {
+        // Two measured sources and a third that never labels: fittable, and the unmeasured
+        // source carries `None` rather than the initialisation's fallback accuracy.
+        let mut rng = SplitMix64::new(453);
+        let mut counts = PatternCounts::new(3);
+        for _ in 0..2_000 {
+            let truth = rng.below(2) as u8;
+            let a = if rng.unit() < 0.90 { truth } else { 1 - truth };
+            let b = if rng.unit() < 0.85 { truth } else { 1 - truth };
+            assert!(counts.push(&[a, b, ABSTAIN]));
         }
         let fit = estimate(&counts, 2, &EmConfig::default()).expect("fittable");
-        assert_eq!(fit.sources[1].labelled, 0);
+        assert!(fit.converged, "EM should converge");
+        assert_eq!(fit.sources[2].labelled, 0);
+        assert_eq!(fit.sources[2].accuracy, None);
+        assert_eq!(fit.accuracy(2), None);
+        assert!(fit.accuracy(0).is_some());
+        assert!(fit.accuracy(1).is_some());
+        assert_eq!(fit.accuracy(3), None);
+    }
+
+    #[test]
+    fn below_chance_sources_are_reported_as_not_converged() {
+        // Four sources planted below chance: the fit lands on the label-flipped mode, where the
+        // reported diagonal accuracy is 0.55 to 0.71 rather than the planted 0.30 to 0.45.
+        // `converged` is the guard that says so; a consumer reading only `accuracy` would weight
+        // a worse-than-chance source as a good one.
+        let counts = planted_counts(453, &[0.30, 0.35, 0.40, 0.45], 4_000, 2);
+        let fit = estimate(&counts, 2, &EmConfig::default()).expect("fittable");
+        assert!(
+            !fit.converged,
+            "a flipped-mode fit must not report convergence, got {:?}",
+            fit.sources
+        );
     }
 }
