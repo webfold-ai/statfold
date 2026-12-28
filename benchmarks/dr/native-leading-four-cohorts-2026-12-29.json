@@ -1,0 +1,111 @@
+{
+  "native_source": "4f011ff899fc30352a5ee86e22faecea8d3eeed1",
+  "native_binary_sha256": "236290bf353f93cbd22cbdb9a27186b675854d4a633e83e9f2dbaa013f068ca5",
+  "prior_receipt": "232d154558abdbba1efd880ed4cd835ddccaaacd",
+  "scorer_sha256": "a3932c8a2bf027fe59f86854c778eb18a669ea01803067ae9d86923d68768a83",
+  "reconstruction": "Executor reset. Exact original generator, bundled sklearn and original upstream bench data source restored. Both prior frozen manifests byte-identical; all four input/initial/reference/sources hashes match, scorer executable reproduced byte-identically. No incumbent refit, no external dependency acquisition.",
+  "protocol": "Native-run owner fitted 6 repeats each on logical CPU2, 1 worker, reports exact mode/output repetitions (24/24). Independently re-scored all 4 final embeddings on CPU3, checked shape/finiteness/exact input/output digest against earlier result. Identical output and score across all four, independent oracle max absolute error 4.64361882279718e-12. Exposed cohort regression test, not fresh acceptance or tuning.",
+  "result": "Prior selected quality unchanged: 20 of 27 metric entries improve vs official incumbent, 6 lose, 1 tie; recall/LCMC related. Leading MDS candidate improves prior full fits, digits 2083.015→1488.600ms (1.399x), but still slower official AnchorMap CPU473.941ms (3.141x). Stage Krylov versus dense speed is separate and not claimed in this full-fit receipt. No overall win. Peak child RSS and incumbent Python process RSS boundaries differ. No upstream default equivalence, high-dimensional/full-scale claim, or GPU/other absent comparator results.",
+  "datasets": [
+    {
+      "dataset": "digits",
+      "native_log": "dataset digits input_sha a627aed550b0b29bf76a981bc1ecbab5ef775aac454c94154f20ec9f61a04c83\nround=0 ms=1710.109384 exact=0 grid=375 split=231 outlier=0 max_grid=144 mds=[Krylov { basis: 16, relative_residual: 1.679439353950728e-11, relative_gap: 0.0942822896697794 }, DenseSmall]\nround=1 ms=1416.576658 exact=0 grid=375 split=231 outlier=0 max_grid=144 mds=[Krylov { basis: 16, relative_residual: 1.679439353950728e-11, relative_gap: 0.0942822896697794 }, DenseSmall]\nround=2 ms=1547.643898 exact=0 grid=375 split=231 outlier=0 max_grid=144 mds=[Krylov { basis: 16, relative_residual: 1.679439353950728e-11, relative_gap: 0.0942822896697794 }, DenseSmall]\nround=3 ms=1475.190508 exact=0 grid=375 split=231 outlier=0 max_grid=144 mds=[Krylov { basis: 16, relative_residual: 1.679439353950728e-11, relative_gap: 0.0942822896697794 }, DenseSmall]\nround=4 ms=1619.233418 exact=0 grid=375 split=231 outlier=0 max_grid=144 mds=[Krylov { basis: 16, relative_residual: 1.679439353950728e-11, relative_gap: 0.0942822896697794 }, DenseSmall]\nround=5 ms=1488.599725 exact=0 grid=375 split=231 outlier=0 max_grid=144 mds=[Krylov { basis: 16, relative_residual: 1.679439353950728e-11, relative_gap: 0.0942822896697794 }, DenseSmall]\nwall_s 9.267057064000028 peak_child_rss_KiB 19264 output_sha aa9d9ee32c4443bbbd8de0506fda51a6e1d55bbc8102daa762391ee176fb5d6f\n",
+      "native_score": {
+        "rows": "1797",
+        "k": "10",
+        "knn_recall": "0.5855870895937674",
+        "lcmc": "0.5800191608632551",
+        "trust": "0.992841032493892",
+        "cont": "0.9825158124425731",
+        "spearman": "0.6422086441752777",
+        "centroid_spearman": "0.8069828722002635",
+        "demap": "0.628582105143688",
+        "demap_pairs": "538800"
+      },
+      "native_score_sha256": "f61d595717433129b48a0a2e700ee788b53d9803fd10f389f7049584da34bf36",
+      "independent_oracle": "runs/digits/native-leading/native-leading.tsv independent max_abs 4.64361882279718e-12 per_component [0.0, 0.0, 0.0, 0.0, 1.8657297928825756e-12, 1.1102230246251565e-16, 4.64361882279718e-12]\n",
+      "native_warm_median_ms": 1488.599725,
+      "prior_output_sha": "aa9d9ee32c4443bbbd8de0506fda51a6e1d55bbc8102daa762391ee176fb5d6f",
+      "exact_score_and_output_sha": true,
+      "prior_native_median_ms": 2083.014627,
+      "incumbent_median_ms": 473.9414470000156,
+      "native_over_incumbent": 3.140893742091206,
+      "prior_over_new_native": 1.399311441495799
+    },
+    {
+      "dataset": "scurve256",
+      "native_log": "dataset scurve256 input_sha 5f056c1928bc686b68d2a8d418f600591f2d42777502fe5f7057eefd32511de8\nround=0 ms=91.532727 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nround=1 ms=105.605959 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nround=2 ms=89.991788 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nround=3 ms=97.603676 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nround=4 ms=85.735781 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nround=5 ms=85.848860 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nwall_s 0.5595699389999709 peak_child_rss_KiB 11136 output_sha 7d65c3ee4a574db30c93d5736b688849d73705f8650cb7ca722f37a3b85163ca\n",
+      "native_score": {
+        "rows": "256",
+        "k": "10",
+        "knn_recall": "0.869921875",
+        "lcmc": "0.8307061887254902",
+        "trust": "0.9972307042619543",
+        "cont": "0.9938783134095635",
+        "spearman": "0.9240461538761254",
+        "centroid_spearman": "null",
+        "demap": "0.9575966311195003",
+        "demap_pairs": "65280"
+      },
+      "native_score_sha256": "ce076eddd29339e74f759d5a90d2cdb1737162f74775158ff4b4d074d0e9defb",
+      "independent_oracle": "runs/scurve256/native-leading/native-leading.tsv independent max_abs 2.220446049250313e-16 per_component [0.0, 0.0, 0.0, 0.0, 1.1102230246251565e-16, 2.220446049250313e-16]\n",
+      "native_warm_median_ms": 89.991788,
+      "prior_output_sha": "7d65c3ee4a574db30c93d5736b688849d73705f8650cb7ca722f37a3b85163ca",
+      "exact_score_and_output_sha": true,
+      "prior_native_median_ms": 93.961965,
+      "incumbent_median_ms": 36.09028500000022,
+      "native_over_incumbent": 2.493518352653614,
+      "prior_over_new_native": 1.0441171032183516
+    },
+    {
+      "dataset": "wine178",
+      "native_log": "dataset wine178 input_sha ce0901cfb25fa1ab7791a47632b40d367d82a8a9918f2d45f2eb70a4a22f6856\nround=0 ms=61.881454 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nround=1 ms=71.154203 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nround=2 ms=60.946669 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nround=3 ms=64.064880 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nround=4 ms=58.065022 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nround=5 ms=58.459079 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[DenseSmall, DenseSmall]\nwall_s 0.3777097939999976 peak_child_rss_KiB 11136 output_sha 603f52f49fef98acfc6a94407d84a5ac958980d15915fe36b67d2c41380d6363\n",
+      "native_score": {
+        "rows": "178",
+        "k": "10",
+        "knn_recall": "0.6140449438202247",
+        "lcmc": "0.5575477686789817",
+        "trust": "0.954751944684529",
+        "cont": "0.9539394987035437",
+        "spearman": "0.8429453104991989",
+        "centroid_spearman": "1",
+        "demap": "0.9035148703596307",
+        "demap_pairs": "31506"
+      },
+      "native_score_sha256": "3a9788096c5396c7bf27ff729c2e296afc3691ace7ccc18358d350731822d0f0",
+      "independent_oracle": "runs/wine178/native-leading/native-leading.tsv independent max_abs 2.220446049250313e-16 per_component [0.0, 0.0, 0.0, 0.0, 2.220446049250313e-16, 0.0, 1.1102230246251565e-16]\n",
+      "native_warm_median_ms": 60.946669,
+      "prior_output_sha": "603f52f49fef98acfc6a94407d84a5ac958980d15915fe36b67d2c41380d6363",
+      "exact_score_and_output_sha": true,
+      "prior_native_median_ms": 64.311002,
+      "incumbent_median_ms": 29.97633300014968,
+      "native_over_incumbent": 2.0331595929260486,
+      "prior_over_new_native": 1.0552012612863224
+    },
+    {
+      "dataset": "hierarchy512",
+      "native_log": "dataset hierarchy512 input_sha 3a4c74277d4fd0f0a979fa972a98454a85bb00bf3e7b6dd76467c05289988cb7\nround=0 ms=330.304495 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[Krylov { basis: 16, relative_residual: 4.105437766395227e-14, relative_gap: 0.08052985125390612 }, DenseSmall]\nround=1 ms=325.109362 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[Krylov { basis: 16, relative_residual: 4.105437766395227e-14, relative_gap: 0.08052985125390612 }, DenseSmall]\nround=2 ms=318.643768 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[Krylov { basis: 16, relative_residual: 4.105437766395227e-14, relative_gap: 0.08052985125390612 }, DenseSmall]\nround=3 ms=314.888483 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[Krylov { basis: 16, relative_residual: 4.105437766395227e-14, relative_gap: 0.08052985125390612 }, DenseSmall]\nround=4 ms=327.753130 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[Krylov { basis: 16, relative_residual: 4.105437766395227e-14, relative_gap: 0.08052985125390612 }, DenseSmall]\nround=5 ms=319.463195 exact=375 grid=0 split=0 outlier=0 max_grid=0 mds=[Krylov { basis: 16, relative_residual: 4.105437766395227e-14, relative_gap: 0.08052985125390612 }, DenseSmall]\nwall_s 1.9395298519999642 peak_child_rss_KiB 11136 output_sha cede35cdcf3f030a415d07667c8608fa77257dcd5704aaecfc462495da4d2582\n",
+      "native_score": {
+        "rows": "512",
+        "k": "10",
+        "knn_recall": "0.662109375",
+        "lcmc": "0.6425399033757339",
+        "trust": "0.9952888972809668",
+        "cont": "0.9954065174974823",
+        "spearman": "0.9225498915918654",
+        "centroid_spearman": "0.8777511736419287",
+        "demap": "0.7733381319060334",
+        "demap_pairs": "9490"
+      },
+      "native_score_sha256": "bb10c10c87a99192a98db997ce217b876c85be9dffb8d34f21258450a4b9833d",
+      "independent_oracle": "runs/hierarchy512/native-leading/native-leading.tsv independent max_abs 1.1102230246251565e-16 per_component [0.0, 0.0, 0.0, 0.0, 1.1102230246251565e-16, 1.1102230246251565e-16, 0.0]\n",
+      "native_warm_median_ms": 319.463195,
+      "prior_output_sha": "cede35cdcf3f030a415d07667c8608fa77257dcd5704aaecfc462495da4d2582",
+      "exact_score_and_output_sha": true,
+      "prior_native_median_ms": 344.599533,
+      "incumbent_median_ms": 107.41176900000937,
+      "native_over_incumbent": 2.9741917293995233,
+      "prior_over_new_native": 1.0786830482929342
+    }
+  ]
+}
