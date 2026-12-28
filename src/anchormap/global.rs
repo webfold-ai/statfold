@@ -545,7 +545,7 @@ mod tests {
 /// coherent groups, sampled nested cluster pool and source phase reset.
 /// Limitations: no PCA dimension reduction (requires d<=256), bounded 256
 /// micro-centres, native SplitMix64 for setup draws rather than NumPy PCG64,
-/// exact repulsion, no teleport/rigid/snap, no final overlapping-window polish.
+/// exact repulsion, one-off source teleport, no rigid/snap, no final overlapping-window polish.
 /// This is NOT equivalent to the complete default AnchorMap.
 pub fn fit_ranked_small(
     x: &[f32],
@@ -754,6 +754,10 @@ pub fn fit_ranked_small(
         / 1e4;
     for it in 0..total {
         let early = it < q.early_iters;
+        if it == q.early_iters + ((q.main_iters as f64 * 2. / 7.).round() as usize) {
+            let (lab, _) = &rotations[1 % rotations.len()];
+            teleport(&x, n, d, &mut y, lab, 10, 0.5, 3, Some(&mut upd))?;
+        }
         if it == q.early_iters {
             upd.fill([0.; 2]);
             gains.fill([1.; 2]);
@@ -865,5 +869,162 @@ mod ranked_tests {
         assert_eq!(a, fit_ranked_small(&x, n, d, &p).unwrap());
         assert!(points(&a));
         assert_eq!(a.len(), n);
+    }
+}
+/// Source one-off group relocation; no per-dataset tuning. The choice uses
+/// only source/map group centroids and current neighbor intersection.
+/// Groups with fewer than five points never move. No live graph mutation.
+pub fn teleport(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    y: &mut [[f32; 2]],
+    labels: &[usize],
+    k: usize,
+    frac: f64,
+    win: usize,
+    mut upd: Option<&mut [[f32; 2]]>,
+) -> Result<usize, Error> {
+    if n == 0
+        || n > MAX_N
+        || d == 0
+        || d > MAX_D
+        || n.checked_mul(d) != Some(x.len())
+        || !finite(x)
+        || y.len() != n
+        || !points(y)
+        || labels.len() != n
+        || labels.iter().any(|&j| j >= MAX_CENTRES)
+        || k == 0
+        || win == 0
+        || k.checked_mul(win).is_none_or(|m| m > MAX_CENTRES)
+        || !frac.is_finite()
+        || !(0. ..=1.).contains(&frac)
+        || upd.as_ref().is_some_and(|u| u.len() != n || !points(u))
+    {
+        return Err(Error::Shape);
+    }
+    let g = labels.iter().copied().max().unwrap() + 1;
+    let kk = if frac > 0. { win * k } else { k };
+    if g < (2 * k).max(win * k) + 2 {
+        return Ok(0);
+    }
+    let mut cnt = vec![0usize; g];
+    let mut cx = vec![0f32; g * d];
+    let mut cy = vec![[0f32; 2]; g];
+    for (i, &j) in labels.iter().enumerate() {
+        cnt[j] += 1;
+        for h in 0..d {
+            cx[j * d + h] += x[i * d + h];
+        }
+        cy[j][0] += y[i][0];
+        cy[j][1] += y[i][1];
+    }
+    let cy: Vec<_> = cy
+        .iter()
+        .zip(&cnt)
+        .map(|(p, &c)| [p[0] as f64 / c.max(1) as f64, p[1] as f64 / c.max(1) as f64])
+        .collect();
+    let cx: Vec<_> = cx
+        .iter()
+        .enumerate()
+        .map(|(i, &v)| v as f64 / cnt[i / d].max(1) as f64)
+        .collect();
+    let mut nx = vec![vec![]; g];
+    let mut ny = vec![vec![]; g];
+    for i in 0..g {
+        let mut dx: Vec<_> = (0..g)
+            .filter(|&j| j != i)
+            .map(|j| {
+                (
+                    (0..d)
+                        .map(|h| (cx[i * d + h] - cx[j * d + h]).powi(2))
+                        .sum::<f64>(),
+                    j,
+                )
+            })
+            .collect();
+        let mut dy: Vec<_> = (0..g)
+            .filter(|&j| j != i)
+            .map(|j| {
+                (
+                    (cy[i][0] - cy[j][0]).powi(2) + (cy[i][1] - cy[j][1]).powi(2),
+                    j,
+                )
+            })
+            .collect();
+        let order = |a: &(f64, usize), b: &(f64, usize)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
+        dx.sort_unstable_by(order);
+        dy.sort_unstable_by(order);
+        nx[i] = dx[..k].iter().map(|v| v.1).collect();
+        ny[i] = dy[..kk].iter().map(|v| v.1).collect();
+    }
+    let bad: Vec<_> = (0..g)
+        .map(|i| {
+            let hits = nx[i].iter().filter(|j| ny[i].contains(j)).count();
+            cnt[i] >= 5
+                && if frac > 0. {
+                    (hits as f64 / k as f64) < frac
+                } else {
+                    hits == 0
+                }
+        })
+        .collect();
+    let moved = bad.iter().filter(|&&v| v).count();
+    if moved == 0 {
+        return Ok(0);
+    }
+    let mut r = vec![0f64; g];
+    for (i, &j) in labels.iter().enumerate() {
+        r[j] += (y[i][0] as f64 - cy[j][0]).powi(2) + (y[i][1] as f64 - cy[j][1]).powi(2);
+    }
+    let mean = [
+        cy.iter().map(|p| p[0]).sum::<f64>() / g as f64,
+        cy.iter().map(|p| p[1]).sum::<f64>() / g as f64,
+    ];
+    let mut shift = vec![[0f32; 2]; g];
+    for i in 0..g {
+        if !bad[i] {
+            continue;
+        }
+        let tgt = [
+            nx[i].iter().map(|&j| cy[j][0]).sum::<f64>() / k as f64,
+            nx[i].iter().map(|&j| cy[j][1]).sum::<f64>() / k as f64,
+        ];
+        let away = [tgt[0] - mean[0], tgt[1] - mean[1]];
+        let norm = away[0].hypot(away[1]).max(1e-12);
+        let r = (r[i] / cnt[i].max(1) as f64).sqrt() * 2.;
+        shift[i] = [
+            (tgt[0] + away[0] / norm * r - cy[i][0]) as f32,
+            (tgt[1] + away[1] / norm * r - cy[i][1]) as f32,
+        ];
+    }
+    for (i, &j) in labels.iter().enumerate() {
+        y[i][0] += shift[j][0];
+        y[i][1] += shift[j][1];
+        if bad[j] {
+            if let Some(ref mut u) = upd {
+                u[i] = [0.; 2];
+            }
+        }
+    }
+    if !points(y) {
+        return Err(Error::NonFinite);
+    }
+    Ok(moved)
+}
+#[cfg(test)]
+mod teleport_tests {
+    use super::*;
+    #[test]
+    fn no_small_group_or_too_few_groups_move() {
+        let x = [0., 1., 2., 3.];
+        let mut y = [[0., 0.], [1., 0.], [2., 0.], [3., 0.]];
+        let mut u = [[1., 1.]; 4];
+        assert_eq!(
+            teleport(&x, 4, 1, &mut y, &[0, 1, 2, 3], 10, 0.5, 3, Some(&mut u)).unwrap(),
+            0
+        );
+        assert_eq!(u, [[1., 1.]; 4]);
     }
 }
