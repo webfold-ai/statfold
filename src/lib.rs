@@ -13,6 +13,7 @@
 #![forbid(unsafe_code)]
 
 pub mod concentration;
+pub mod dr_metrics;
 pub mod gram;
 pub mod infer;
 pub mod moments;
