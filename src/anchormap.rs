@@ -7,6 +7,7 @@
 //! default sheet/geodesic, ranked, centre initialization, cluster LMC or FFT path.
 use crate::rng::SplitMix64;
 pub mod init;
+pub mod fft_grid;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
