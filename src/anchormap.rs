@@ -516,14 +516,35 @@ pub fn exact_knn(x: &[f32], n: usize, d: usize, k: usize) -> Result<(Vec<usize>,
     {
         return Err(Error::Shape);
     }
+    // Tiles hold eight independent candidate points per coordinate.
+    // Every lane accumulates features in the original scalar order.
+    let lanes = 8;
+    let blocks = n.div_ceil(lanes);
+    let mut xt = vec![[0f32; 8]; blocks * d];
+    for (i, row) in x.chunks_exact(d).enumerate() {
+        for (h, &v) in row.iter().enumerate() {
+            xt[(i / lanes) * d + h][i % lanes] = v;
+        }
+    }
     let mut idx = Vec::with_capacity(n * k);
     let mut dist = Vec::with_capacity(n * k);
     let mut row = Vec::with_capacity(n - 1);
     for i in 0..n {
         row.clear();
-        for j in 0..n {
-            if i != j {
-                let ds = distance_sq(&x[i * d..(i + 1) * d], &x[j * d..(j + 1) * d]);
+        let query = &x[i * d..(i + 1) * d];
+        for (b, tile) in xt.chunks_exact(d).enumerate() {
+            let mut sums = [0f32; 8];
+            for (&q, column) in query.iter().zip(tile) {
+                for l in 0..8 {
+                    let delta = q - column[l];
+                    sums[l] += delta * delta;
+                }
+            }
+            for (l, ds) in sums.into_iter().enumerate() {
+                let j = b * lanes + l;
+                if j >= n || j == i {
+                    continue;
+                }
                 if !ds.is_finite() {
                     return Err(Error::NonFinite);
                 }
@@ -1029,5 +1050,70 @@ mod tests {
         let f = fit_with_initial(&x, 6, 2, &y, &p).unwrap();
         assert_eq!(f, fit_with_initial(&x, 6, 2, &y, &p).unwrap());
         assert!(f.iter().map(|q| q[0]).sum::<f32>().abs() < 1e-5);
+    }
+}
+
+#[cfg(test)]
+mod tiled_knn_tests {
+    use super::*;
+    fn scalar(x: &[f32], n: usize, d: usize, k: usize) -> Result<(Vec<usize>, Vec<f32>), Error> {
+        let (mut ids, mut ds) = (Vec::new(), Vec::new());
+        for i in 0..n {
+            let mut row = Vec::new();
+            for j in 0..n {
+                if i == j {
+                    continue;
+                }
+                let v = distance_sq(&x[i * d..(i + 1) * d], &x[j * d..(j + 1) * d]);
+                if !v.is_finite() {
+                    return Err(Error::NonFinite);
+                }
+                row.push((v, j));
+            }
+            row.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            for &(v, j) in &row[..k] {
+                ids.push(j);
+                ds.push(v.sqrt());
+            }
+        }
+        Ok((ids, ds))
+    }
+    #[test]
+    fn exact_tiles_keep_scalar_feature_order_and_tie_breaks() {
+        let mut rng = SplitMix64::new(91872);
+        for n in [2, 7, 8, 9, 16, 17, 33, 65] {
+            for d in [1, 3, 8, 31, 64, 129] {
+                let mut x: Vec<f32> = (0..n * d)
+                    .map(|i| {
+                        if i % 13 == 0 {
+                            -0.0
+                        } else {
+                            (rng.next_u64() % 1000) as f32 * 0.12345 - 50.
+                        }
+                    })
+                    .collect();
+                if n > 2 {
+                    let row = x[..d].to_vec();
+                    x[d..2 * d].copy_from_slice(&row);
+                }
+                let k = (n / 2).max(1);
+                let (i, a) = scalar(&x, n, d, k).unwrap();
+                let (j, b) = exact_knn(&x, n, d, k).unwrap();
+                assert_eq!(i, j);
+                assert_eq!(
+                    a.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                    b.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+                );
+            }
+        }
+    }
+    #[test]
+    fn refused_overflow_and_nonfinite_remain_refused() {
+        assert_eq!(
+            exact_knn(&[f32::MAX, -f32::MAX], 2, 1, 1),
+            Err(Error::NonFinite)
+        );
+        assert_eq!(exact_knn(&[0., f32::NAN], 2, 1, 1), Err(Error::Shape));
+        assert_eq!(exact_knn(&[0., 1.], 2, 1, 2), Err(Error::Shape));
     }
 }
