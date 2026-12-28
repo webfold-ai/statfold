@@ -5,6 +5,7 @@
 use super::{distance_sq, finite, points, Error, MAX_D, MAX_N};
 use crate::gram::{chol_solve, cholesky};
 use crate::rng::SplitMix64;
+pub mod leading;
 const MAX_CENTRES: usize = 256;
 fn f64_finite(x: &[f64]) -> bool {
     x.iter().all(|x| x.is_finite())
