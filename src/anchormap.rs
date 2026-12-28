@@ -284,14 +284,25 @@ pub fn repulsion_exact(y: &[[f32; 2]], alpha: f32) -> Result<(Vec<[f32; 2]>, f64
         return Err(Error::Parameter);
     }
     let mut f = vec![[0.; 2]; n];
-    let mut zs = 0.;
+    let mut row_z = vec![0f32; n];
+    let mut zs = 0f64;
+    // The kernel weight is symmetric. Visit unordered pairs lexicographically
+    // (i, j) with i < j. Each row receives j<i contributions in increasing
+    // order from earlier outer iterations, then j>i in increasing order here.
+    // Thus both the per-row f32 accumulation and final f64 row-sum order are
+    // identical to the scalar reference; only the duplicate kernel evaluation
+    // is removed. Reverse deltas are evaluated directly to preserve signed-zero
+    // subtraction semantics. No N×N pair buffer or floating reduction reorder.
     for i in 0..n {
-        let mut z = 0.;
-        for j in 0..n {
-            if j == i {
-                continue;
-            }
-            let [dx, dy] = delta(y[i], y[j]);
+        let mut z = row_z[i];
+        let mut force = f[i];
+        let center = y[i];
+        for ((&other, peer), peer_z) in y[i + 1..]
+            .iter()
+            .zip(&mut f[i + 1..])
+            .zip(&mut row_z[i + 1..])
+        {
+            let [dx, dy] = delta(center, other);
             let (k, k2) = if alpha == 1. {
                 let k = 1. / (1. + dx * dx + dy * dy);
                 (k, k * k)
@@ -302,9 +313,14 @@ pub fn repulsion_exact(y: &[[f32; 2]], alpha: f32) -> Result<(Vec<[f32; 2]>, f64
                 (w as f32, w.powf(1. + 1. / a) as f32)
             };
             z += k;
-            f[i][0] += k2 * dx;
-            f[i][1] += k2 * dy;
+            force[0] += k2 * dx;
+            force[1] += k2 * dy;
+            *peer_z += k;
+            let [rx, ry] = delta(other, center);
+            peer[0] += k2 * rx;
+            peer[1] += k2 * ry;
         }
+        f[i] = force;
         zs += z as f64;
     }
     let z = zs.max(1e-12);
@@ -745,6 +761,103 @@ pub fn fit_with_initial(
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Frozen prior row-major scalar implementation. Keep as an independent
+    // exact oracle; it deliberately does not share the pair traversal.
+    fn scalar_repulsion_oracle(y: &[[f32; 2]], alpha: f32) -> Result<(Vec<[f32; 2]>, f64), Error> {
+        let n = y.len();
+        if n < 2 || n > MAX_N || !points(y) {
+            return Err(Error::Shape);
+        }
+        if !alpha.is_finite() || alpha <= 0. {
+            return Err(Error::Parameter);
+        }
+        let mut f = vec![[0.; 2]; n];
+        let mut zs = 0.;
+        for i in 0..n {
+            let mut z = 0.;
+            for j in 0..n {
+                if j == i {
+                    continue;
+                }
+                let [dx, dy] = delta(y[i], y[j]);
+                let (k, k2) = if alpha == 1. {
+                    let k = 1. / (1. + dx * dx + dy * dy);
+                    (k, k * k)
+                } else {
+                    let a = alpha as f64;
+                    let ds = dx as f64 * dx as f64 + dy as f64 * dy as f64;
+                    let w = (1. + ds / a).powf(-a);
+                    (w as f32, w.powf(1. + 1. / a) as f32)
+                };
+                z += k;
+                f[i][0] += k2 * dx;
+                f[i][1] += k2 * dy;
+            }
+            zs += z as f64;
+        }
+        let z = zs.max(1e-12);
+        let inv = (1. / z) as f32;
+        for p in &mut f {
+            p[0] *= inv;
+            p[1] *= inv;
+        }
+        if !points(&f) || !z.is_finite() {
+            return Err(Error::NonFinite);
+        }
+        Ok((f, z))
+    }
+
+    #[test]
+    fn pair_symmetry_preserves_scalar_bits_and_refusals() {
+        let mut rng = SplitMix64::new(457);
+        let alphas = [1., 0.5, 2., 3.25, 0.01, f32::MIN_POSITIVE, f32::NAN];
+        for n in [2usize, 3, 4, 7, 16, 31, 64, 127, 257] {
+            let y: Vec<[f32; 2]> = (0..n)
+                .map(|i| {
+                    if i % 11 == 0 {
+                        [0., -0.]
+                    } else if i % 13 == 0 {
+                        [-0., 0.]
+                    } else if i % 17 == 0 {
+                        [f32::MIN_POSITIVE, -f32::MIN_POSITIVE]
+                    } else {
+                        [
+                            (rng.unit() as f32 - 0.5) * 100.,
+                            (rng.unit() as f32 - 0.5) * 100.,
+                        ]
+                    }
+                })
+                .collect();
+            for alpha in alphas {
+                let prior = scalar_repulsion_oracle(&y, alpha);
+                let next = repulsion_exact(&y, alpha);
+                match (prior, next) {
+                    (Ok((a, z)), Ok((b, w))) => {
+                        assert_eq!(z.to_bits(), w.to_bits(), "n={n} alpha={alpha}");
+                        assert_eq!(
+                            a.iter().flatten().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                            b.iter().flatten().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                            "n={n} alpha={alpha}"
+                        );
+                    }
+                    (Err(a), Err(b)) => assert_eq!(a, b),
+                    other => panic!("mismatch n={n} alpha={alpha}: {other:?}"),
+                }
+            }
+        }
+        for points in [
+            vec![[f32::MAX, 0.], [-f32::MAX, 0.]],
+            vec![[f32::NAN, 0.], [1., 0.]],
+            vec![[0., 0.]],
+            vec![],
+        ] {
+            assert_eq!(
+                scalar_repulsion_oracle(&points, 1.),
+                repulsion_exact(&points, 1.)
+            );
+        }
+    }
+
     #[test]
     fn rows_and_ties() {
         let d = [0.1, 0.3, 1., 2., 1., 1., 1., 1.];
