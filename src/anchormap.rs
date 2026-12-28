@@ -6,6 +6,7 @@
 //! This is an opt-in exact-small Euclidean point-LMC path, not a port of the
 //! default sheet/geodesic, ranked, centre initialization, cluster LMC or FFT path.
 use crate::rng::SplitMix64;
+pub mod init;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

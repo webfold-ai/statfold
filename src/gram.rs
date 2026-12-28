@@ -193,7 +193,7 @@ impl Gram {
 }
 
 /// Lower Cholesky factor of a symmetric matrix, or None if not positive definite.
-fn cholesky(a: &[f64], d: usize) -> Option<Vec<f64>> {
+pub(crate) fn cholesky(a: &[f64], d: usize) -> Option<Vec<f64>> {
     let mut l = vec![0.0; d * d];
     let scale = (0..d).map(|i| a[i * d + i].abs()).fold(0.0, f64::max);
     for i in 0..d {
@@ -215,7 +215,7 @@ fn cholesky(a: &[f64], d: usize) -> Option<Vec<f64>> {
     Some(l)
 }
 
-fn chol_solve(l: &[f64], d: usize, b: &[f64]) -> Vec<f64> {
+pub(crate) fn chol_solve(l: &[f64], d: usize, b: &[f64]) -> Vec<f64> {
     let mut y = vec![0.0; d];
     for i in 0..d {
         let mut s = b[i];
@@ -331,3 +331,4 @@ mod tests {
         );
     }
 }
+

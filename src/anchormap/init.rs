@@ -1,0 +1,633 @@
+//! Native bounded 2D centre-initialization stages adapted from AnchorMap
+//! (BSD-3-Clause; original LICENSE-ANCHORMAP). Exact product-weight SMACOF
+//! uses the analytic weighted graph Laplacian inverse on its zero-sum RHS.
+//! No arbitrary weighting matrix or hidden approximation is accepted.
+use super::{distance_sq, finite, points, Error, MAX_D, MAX_N};
+use crate::gram::{chol_solve, cholesky};
+use crate::rng::SplitMix64;
+const MAX_CENTRES: usize = 256;
+fn f64_finite(x: &[f64]) -> bool {
+    x.iter().all(|x| x.is_finite())
+}
+fn valid_dist(d: &[f64], n: usize) -> bool {
+    n >= 2
+        && n <= MAX_CENTRES
+        && n * n == d.len()
+        && f64_finite(d)
+        && (0..n).all(|i| {
+            d[i * n + i] == 0.
+                && (0..n).all(|j| {
+                    d[i * n + j] >= 0.
+                        && (d[i * n + j] - d[j * n + i]).abs() <= 1e-12 * (1. + d[i * n + j])
+                })
+        })
+}
+fn finite2(y: &[[f64; 2]]) -> bool {
+    y.iter().all(|p| f64_finite(p))
+}
+/// Pairwise Euclidean f64 distances, computed from actual source rows.
+pub fn centre_distances(c: &[f32], k: usize, d: usize) -> Result<Vec<f64>, Error> {
+    if k < 2
+        || k > MAX_CENTRES
+        || d == 0
+        || d > MAX_D
+        || k.checked_mul(d) != Some(c.len())
+        || !finite(c)
+    {
+        return Err(Error::Shape);
+    }
+    let mut out = vec![0.; k * k];
+    for i in 0..k {
+        for j in 0..i {
+            let v = c[i * d..(i + 1) * d]
+                .iter()
+                .zip(&c[j * d..(j + 1) * d])
+                .map(|(&a, &b)| {
+                    let e = a as f64 - b as f64;
+                    e * e
+                })
+                .sum::<f64>()
+                .sqrt();
+            out[i * k + j] = v;
+            out[j * k + i] = v;
+        }
+    }
+    Ok(out)
+}
+/// Source-compatible classical MDS, double-centering then leading positive
+/// eigenvalues. Deterministic dense Jacobi for bounded centre count. Rotation
+/// of equal eigenvalue subspaces is not uniquely identifiable.
+pub fn classical_mds(d: &[f64], n: usize) -> Result<Vec<[f64; 2]>, Error> {
+    if !valid_dist(d, n) {
+        return Err(Error::Shape);
+    }
+    let row: Vec<f64> = d
+        .chunks_exact(n)
+        .map(|r| r.iter().map(|v| v * v).sum::<f64>() / n as f64)
+        .collect();
+    let mean = row.iter().sum::<f64>() / n as f64;
+    let mut a = vec![0.; n * n];
+    let mut v = vec![0.; n * n];
+    for i in 0..n {
+        v[i * n + i] = 1.;
+        for j in 0..n {
+            a[i * n + j] = -0.5 * (d[i * n + j] * d[i * n + j] - row[i] - row[j] + mean);
+        }
+    }
+    let scale = a.iter().map(|x| x.abs()).fold(0., f64::max);
+    if scale == 0. {
+        return Ok(vec![[0., 0.]; n]);
+    }
+    let tol = scale * 1e-13;
+    let mut converged = false;
+    for _ in 0..64 {
+        let mut maxoff = 0f64;
+        for p in 0..n {
+            for q in p + 1..n {
+                let apq = a[p * n + q];
+                maxoff = maxoff.max(apq.abs());
+                if apq.abs() <= tol {
+                    continue;
+                }
+                let tau = (a[q * n + q] - a[p * n + p]) / (2. * apq);
+                let t = if tau >= 0. {
+                    1. / (tau + tau.hypot(1.))
+                } else {
+                    -1. / (-tau + tau.hypot(1.))
+                };
+                let c = 1. / (1. + t * t).sqrt();
+                let s = t * c;
+                let app = a[p * n + p];
+                let aqq = a[q * n + q];
+                a[p * n + p] = app - t * apq;
+                a[q * n + q] = aqq + t * apq;
+                a[p * n + q] = 0.;
+                a[q * n + p] = 0.;
+                for r in 0..n {
+                    if r != p && r != q {
+                        let x = a[r * n + p];
+                        let y = a[r * n + q];
+                        let xp = c * x - s * y;
+                        let xq = s * x + c * y;
+                        a[r * n + p] = xp;
+                        a[p * n + r] = xp;
+                        a[r * n + q] = xq;
+                        a[q * n + r] = xq;
+                    }
+                    let x = v[r * n + p];
+                    let y = v[r * n + q];
+                    v[r * n + p] = c * x - s * y;
+                    v[r * n + q] = s * x + c * y;
+                }
+            }
+        }
+        if maxoff <= tol {
+            converged = true;
+            break;
+        }
+    }
+    if !converged {
+        return Err(Error::Parameter);
+    }
+    let mut ids: Vec<_> = (0..n).collect();
+    ids.sort_unstable_by(|&i, &j| a[j * n + j].total_cmp(&a[i * n + i]).then(i.cmp(&j)));
+    let mut out = vec![[0.; 2]; n];
+    for h in 0..2 {
+        let j = ids[h];
+        let s = a[j * n + j].max(0.).sqrt();
+        let r = (0..n)
+            .max_by(|&i, &k| v[i * n + j].abs().total_cmp(&v[k * n + j].abs()))
+            .unwrap();
+        let sign = if v[r * n + j] < 0. { -1. } else { 1. };
+        for i in 0..n {
+            out[i][h] = v[i * n + j] * s * sign;
+        }
+    }
+    if !finite2(&out) {
+        return Err(Error::NonFinite);
+    }
+    Ok(out)
+}
+/// Exact analytic product-weight Guttman update.
+///
+/// V = S diag(w) - w wᵀ for active w and S=sum(w). B(y)y has
+/// zero sum, so the minimum-norm solution is b_i/(S*w_i) minus its
+/// ordinary active-set mean. Cancel w_i algebraically before the
+/// division, avoiding dense V pseudoinverse and second O(k²) matmul.
+/// Empty centres are excluded as in the source; no generic V is accepted.
+pub fn weighted_smacof(
+    d: &[f64],
+    initial: &[[f64; 2]],
+    weights: &[f64],
+    iters: usize,
+) -> Result<Vec<[f64; 2]>, Error> {
+    let n = initial.len();
+    if !valid_dist(d, n)
+        || weights.len() != n
+        || !finite2(initial)
+        || !f64_finite(weights)
+        || weights.iter().any(|&x| x < 0.)
+        || iters > 2000
+    {
+        return Err(Error::Shape);
+    }
+    let live: Vec<_> = (0..n).filter(|&i| weights[i] > 0.).collect();
+    if live.len() < 2 {
+        return Err(Error::Parameter);
+    }
+    let mass = weights.iter().sum::<f64>();
+    let floor = if live.len() < n && live.len() > 2 {
+        1e-6 * live
+            .iter()
+            .flat_map(|&i| live.iter().map(move |&j| d[i * n + j]))
+            .sum::<f64>()
+            / (live.len() * live.len()) as f64
+    } else {
+        1e-6 * d.iter().sum::<f64>() / (n * n) as f64
+    };
+    if !mass.is_finite() || !floor.is_finite() {
+        return Err(Error::NonFinite);
+    }
+    if floor <= 0. {
+        return Ok(vec![[0.; 2]; n]);
+    }
+    let mut y = initial.to_vec();
+    let mut next = vec![[0.; 2]; n];
+    for _ in 0..iters {
+        let mut mean = [0.; 2];
+        for &i in &live {
+            let mut b = [0.; 2];
+            for &j in &live {
+                if i == j {
+                    continue;
+                }
+                let a = y[i][0] - y[j][0];
+                let c = y[i][1] - y[j][1];
+                let s = weights[j] * d[i * n + j] / (a * a + c * c).sqrt().max(floor);
+                b[0] += s * a;
+                b[1] += s * c;
+            }
+            next[i] = [b[0] / mass, b[1] / mass];
+            mean[0] += next[i][0];
+            mean[1] += next[i][1];
+        }
+        for &i in &live {
+            next[i][0] -= mean[0] / live.len() as f64;
+            next[i][1] -= mean[1] / live.len() as f64;
+        }
+        std::mem::swap(&mut y, &mut next);
+        next.fill([0.; 2]);
+    }
+    if !finite2(&y) {
+        return Err(Error::NonFinite);
+    }
+    Ok(y)
+}
+/// Local ridge offsets using the existing Statfold Cholesky primitive, not
+/// the regression Gram::fit axis because the reference fit has no intercept.
+pub fn local_offsets(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    c: &[f32],
+    cy: &[[f64; 2]],
+    assignment: &[usize],
+    m: usize,
+) -> Result<Vec<[f32; 2]>, Error> {
+    let k = cy.len();
+    if n == 0
+        || n > MAX_N
+        || d == 0
+        || d > MAX_D
+        || n.checked_mul(d) != Some(x.len())
+        || k < 2
+        || k > MAX_CENTRES
+        || k * d != c.len()
+        || assignment.len() != n
+        || assignment.iter().any(|&j| j >= k)
+        || m == 0
+        || m > 64
+        || !finite(x)
+        || !finite(c)
+        || !finite2(cy)
+    {
+        return Err(Error::Shape);
+    }
+    let m = m.min(k);
+    let dist = centre_distances(c, k, d)?;
+    let mut transforms = vec![vec![[0.; 2]; d]; k];
+    for i in 0..k {
+        let mut nb: Vec<_> = (0..k).collect();
+        nb.sort_unstable_by(|&a, &b| dist[i * k + a].total_cmp(&dist[i * k + b]).then(a.cmp(&b)));
+        let dx: Vec<Vec<f64>> = nb[..m]
+            .iter()
+            .map(|&j| {
+                c[j * d..(j + 1) * d]
+                    .iter()
+                    .zip(&c[i * d..(i + 1) * d])
+                    .map(|(&a, &b)| (a - b) as f64)
+                    .collect()
+            })
+            .collect();
+        let mut gram = vec![0.; m * m];
+        for a in 0..m {
+            for b in 0..m {
+                gram[a * m + b] = dx[a].iter().zip(&dx[b]).map(|(a, b)| a * b).sum();
+            }
+        }
+        let lam = 0.01 * (0..m).map(|j| gram[j * m + j]).sum::<f64>() / d as f64 + 1e-6;
+        for j in 0..m {
+            gram[j * m + j] += lam;
+        }
+        let l = cholesky(&gram, m).ok_or(Error::Parameter)?;
+        for h in 0..2 {
+            let rhs: Vec<_> = nb[..m].iter().map(|&j| cy[j][h] - cy[i][h]).collect();
+            let beta = chol_solve(&l, m, &rhs);
+            for t in 0..d {
+                transforms[i][t][h] = dx.iter().zip(&beta).map(|(r, &b)| r[t] * b).sum();
+            }
+        }
+    }
+    let mut out = vec![[0.; 2]; n];
+    for i in 0..n {
+        let j = assignment[i];
+        for h in 0..2 {
+            out[i][h] = (0..d)
+                .map(|t| (x[i * d + t] - c[j * d + t]) as f64 * transforms[j][t][h])
+                .sum::<f64>() as f32;
+        }
+    }
+    if !points(&out) {
+        return Err(Error::NonFinite);
+    }
+    Ok(out)
+}
+#[derive(Debug, Clone)]
+pub struct Centres {
+    pub values: Vec<f32>,
+    pub assignment: Vec<usize>,
+    pub counts: Vec<usize>,
+}
+struct AssignIndex {
+    norms: Vec<f32>,
+    transposed: Vec<f32>,
+    k: usize,
+}
+impl AssignIndex {
+    fn new(c: &[f32], d: usize) -> Self {
+        let k = c.len() / d;
+        let mut norms = vec![0.; k];
+        let mut transposed = vec![0.; c.len()];
+        for j in 0..k {
+            for t in 0..d {
+                let v = c[j * d + t];
+                norms[j] += v * v;
+                transposed[t * k + j] = v;
+            }
+        }
+        Self {
+            norms,
+            transposed,
+            k,
+        }
+    }
+    fn assign(&self, row: &[f32], acc: &mut [f32]) -> usize {
+        acc.fill(0.);
+        for (t, &v) in row.iter().enumerate() {
+            for (j, a) in acc.iter_mut().enumerate() {
+                *a += v * self.transposed[t * self.k + j];
+            }
+        }
+        let (mut best, mut bj) = (f32::INFINITY, 0);
+        for (j, (&n, &a)) in self.norms.iter().zip(acc.iter()).enumerate() {
+            let v = n - 2. * a;
+            if v < best {
+                best = v;
+                bj = j;
+            }
+        }
+        bj
+    }
+}
+fn permutation(indices: &[usize], n: usize) -> bool {
+    if indices.len() != n {
+        return false;
+    }
+    let mut seen = vec![false; n];
+    indices
+        .iter()
+        .all(|&j| j < n && !std::mem::replace(&mut seen[j], true))
+}
+/// Source E-means EMA algorithm, explicit first and epoch permutations for
+/// exact native reference comparison. The default native RNG wrapper below
+/// intentionally uses Statfold SplitMix64, not NumPy's PCG64 permutations.
+pub fn emeans_with_permutations(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    k: usize,
+    first: &[usize],
+    epochs: &[Vec<usize>],
+    batch: usize,
+) -> Result<Centres, Error> {
+    if n == 0
+        || n > MAX_N
+        || d == 0
+        || d > MAX_D
+        || n.checked_mul(d) != Some(x.len())
+        || k < 2
+        || k > MAX_CENTRES
+        || k > n
+        || !finite(x)
+        || batch == 0
+        || epochs.is_empty()
+        || epochs.len() > 32
+        || !permutation(first, n)
+        || epochs.iter().any(|p| !permutation(p, n))
+    {
+        return Err(Error::Shape);
+    }
+    let mut c: Vec<f32> = first[..k]
+        .iter()
+        .flat_map(|&i| x[i * d..(i + 1) * d].iter().copied())
+        .collect();
+    let mut mass = vec![1e-10f32; k];
+    let mut sums: Vec<f32> = c.iter().map(|v| v * 1e-10).collect();
+    let steps = epochs.len() * (n / batch).max(1);
+    let mut t = 0;
+    let stop = if n >= batch { n - batch + 1 } else { 1 };
+    let mut cnt = vec![0f32; k];
+    let mut sm = vec![0f32; k * d];
+    for p in epochs {
+        for s in (0..stop).step_by(batch) {
+            cnt.fill(0.);
+            sm.fill(0.);
+            let index = AssignIndex::new(&c, d);
+            let mut acc = vec![0.; k];
+            for &i in &p[s..(s + batch).min(n)] {
+                let row = &x[i * d..(i + 1) * d];
+                let j = index.assign(row, &mut acc);
+                cnt[j] += 1.;
+                for h in 0..d {
+                    sm[j * d + h] += row[h];
+                }
+            }
+            let alpha = 0.5
+                * (0.1 + 0.9 * 0.5 * (1. + (std::f64::consts::PI * t as f64 / steps as f64).cos()));
+            t += 1;
+            let alpha = alpha as f32;
+            for j in 0..k {
+                mass[j] = (1. - alpha) * mass[j] + alpha * cnt[j];
+                for h in 0..d {
+                    let i = j * d + h;
+                    sums[i] = (1. - alpha) * sums[i] + alpha * sm[i];
+                    c[i] = sums[i] / mass[j].max(1e-10);
+                }
+            }
+        }
+    }
+    let labels = |c: &[f32]| {
+        let index = AssignIndex::new(c, d);
+        let mut acc = vec![0.; k];
+        x.chunks_exact(d)
+            .map(|r| index.assign(r, &mut acc))
+            .collect::<Vec<_>>()
+    };
+    let mut a = labels(&c);
+    let mut counts = vec![0usize; k];
+    for &j in &a {
+        counts[j] += 1;
+    }
+    if counts.contains(&0) {
+        let mut order: Vec<_> = (0..n).collect();
+        order.sort_unstable_by(|&i, &j| {
+            distance_sq(&x[j * d..(j + 1) * d], &c[a[j] * d..(a[j] + 1) * d])
+                .total_cmp(&distance_sq(
+                    &x[i * d..(i + 1) * d],
+                    &c[a[i] * d..(a[i] + 1) * d],
+                ))
+                .then(i.cmp(&j))
+        });
+        for (&i, j) in order.iter().zip((0..k).filter(|&j| counts[j] == 0)) {
+            c[j * d..(j + 1) * d].copy_from_slice(&x[i * d..(i + 1) * d]);
+        }
+        a = labels(&c);
+        counts.fill(0);
+        for &j in &a {
+            counts[j] += 1;
+        }
+    }
+    let mut sm = vec![0f64; k * d];
+    for (i, &j) in a.iter().enumerate() {
+        for h in 0..d {
+            sm[j * d + h] += x[i * d + h] as f64;
+        }
+    }
+    for j in 0..k {
+        for h in 0..d {
+            c[j * d + h] = (sm[j * d + h] / counts[j].max(1) as f64) as f32;
+        }
+    }
+    if !finite(&c) {
+        return Err(Error::NonFinite);
+    }
+    Ok(Centres {
+        values: c,
+        assignment: a,
+        counts,
+    })
+}
+fn shuffle(n: usize, rng: &mut SplitMix64) -> Vec<usize> {
+    let mut p: Vec<_> = (0..n).collect();
+    for j in (1..n).rev() {
+        p.swap(j, rng.below((j + 1) as u64) as usize);
+    }
+    p
+}
+pub fn emeans(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    k: usize,
+    epochs: usize,
+    batch: usize,
+    seed: u64,
+) -> Result<Centres, Error> {
+    if n > MAX_N || n == 0 || epochs > 32 || epochs == 0 {
+        return Err(Error::Parameter);
+    }
+    let mut rng = SplitMix64::new(seed);
+    let first = shuffle(n, &mut rng);
+    let perms: Vec<_> = (0..epochs).map(|_| shuffle(n, &mut rng)).collect();
+    emeans_with_permutations(x, n, d, k, &first, &perms, batch)
+}
+/// Source initialization once the chosen centre target matrix is supplied.
+/// The caller may use straight-line or separately computed geodesic target.
+pub fn centre_initial(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    c: &Centres,
+    target: &[f64],
+    iters: usize,
+    neighbors: usize,
+    scale: f64,
+) -> Result<Vec<[f32; 2]>, Error> {
+    let k = c.counts.len();
+    if !scale.is_finite() || scale <= 0. {
+        return Err(Error::Parameter);
+    }
+    let weights: Vec<_> = c.counts.iter().map(|&x| x as f64).collect();
+    let mut cy = weighted_smacof(target, &classical_mds(target, k)?, &weights, iters)?;
+    let mean = cy.iter().flatten().sum::<f64>() / (2 * k) as f64;
+    let std = (cy
+        .iter()
+        .flatten()
+        .map(|v| (v - mean) * (v - mean))
+        .sum::<f64>()
+        / (2 * k) as f64)
+        .sqrt();
+    if !std.is_finite() || std <= 0. {
+        return Err(Error::Parameter);
+    }
+    for q in &mut cy {
+        for v in q {
+            *v = *v / std * scale / 3.;
+        }
+    }
+    let local = local_offsets(x, n, d, &c.values, &cy, &c.assignment, neighbors)?;
+    let mut y: Vec<_> = local
+        .iter()
+        .zip(&c.assignment)
+        .map(|(p, &i)| [p[0] + cy[i][0] as f32, p[1] + cy[i][1] as f32])
+        .collect();
+    let mu = y.iter().map(|p| p[0] as f64).sum::<f64>() / n as f64;
+    let std = (y.iter().map(|p| (p[0] as f64 - mu).powi(2)).sum::<f64>() / n as f64).sqrt();
+    if !std.is_finite() || std <= 0. {
+        return Err(Error::Parameter);
+    }
+    for p in &mut y {
+        p[0] = (p[0] as f64 / std * 1e-2) as f32;
+        p[1] = (p[1] as f64 / std * 1e-2) as f32;
+    }
+    Ok(y)
+}
+/// Actual centre-first Euclidean small-map variant. Source's no-PCA-needed
+/// input branch (d <= 256) is centered; the native exact small optimizer is
+/// called with this initializer. No claim of full default AnchorMap, which
+/// also changes geodesic/rank, coherence, cluster and polish stages.
+pub fn fit_euclidean_small(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    p: &super::SmallParams,
+) -> Result<Vec<[f32; 2]>, Error> {
+    if n < 4 || n > MAX_N || d == 0 || d > 256 || n.checked_mul(d) != Some(x.len()) || !finite(x) {
+        return Err(Error::Shape);
+    }
+    let mut centered = x.to_vec();
+    for h in 0..d {
+        let mean = (0..n).map(|i| x[i * d + h] as f64).sum::<f64>() / n as f64;
+        for i in 0..n {
+            centered[i * d + h] -= mean as f32;
+        }
+    }
+    // upstream CPU micro-centre cap then coarse Euclidean n^1/2 rule
+    let k = (n / 4)
+        .clamp(2, MAX_CENTRES)
+        .min(((1.5 * (n as f64).sqrt()).round() as usize).max(2));
+    let centres = emeans(&centered, n, d, k, 2, 4096, p.seed)?;
+    let ds = centre_distances(&centres.values, k, d)?;
+    let y = centre_initial(&centered, n, d, &centres, &ds, 100, 16, 10.)?;
+    super::fit_with_initial(&centered, n, d, &y, p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mds_and_smacof_exact_simple_plane() {
+        let x = [0., 0., 1., 0., 0., 1., 1., 1.];
+        let ds = centre_distances(&x, 4, 2).unwrap();
+        let y = classical_mds(&ds, 4).unwrap();
+        for i in 0..4 {
+            for j in 0..4 {
+                assert!(
+                    ((y[i][0] - y[j][0]).hypot(y[i][1] - y[j][1]) - ds[4 * i + j]).abs() < 1e-9
+                );
+            }
+        }
+        let z = weighted_smacof(&ds, &y, &[1., 2., 3., 4.], 25).unwrap();
+        for i in 0..4 {
+            for j in 0..4 {
+                assert!(
+                    ((z[i][0] - z[j][0]).hypot(z[i][1] - z[j][1]) - ds[4 * i + j]).abs() < 1e-9
+                );
+            }
+        }
+    }
+    #[test]
+    fn weighted_update_exact_against_two_vertex_solution() {
+        let d = [0., 2., 2., 0.];
+        let y = weighted_smacof(&d, &[[0., 0.], [1., 0.]], &[5., 1.], 1).unwrap();
+        assert_eq!(y, [[-1., 0.], [1., 0.]]);
+    }
+    #[test]
+    fn zero_weight_stays_empty() {
+        let x = [0., 0., 1., 0., 0., 1., 1., 1.];
+        let ds = centre_distances(&x, 4, 2).unwrap();
+        let y = classical_mds(&ds, 4).unwrap();
+        let z = weighted_smacof(&ds, &y, &[1., 2., 3., 0.], 10).unwrap();
+        assert_eq!(z[3], [0., 0.]);
+    }
+    #[test]
+    fn emeans_and_initial_native() {
+        let x = [0., 0., 0.1, 0., 1., 0., 1.1, 0., 0., 1., 0., 1.1];
+        let c = emeans(&x, 6, 2, 3, 2, 6, 9).unwrap();
+        assert_eq!(c.counts.iter().sum::<usize>(), 6);
+        let ds = centre_distances(&c.values, 3, 2).unwrap();
+        let y = centre_initial(&x, 6, 2, &c, &ds, 10, 3, 10.).unwrap();
+        assert!(points(&y));
+        assert_eq!(y.len(), 6);
+    }
+}
