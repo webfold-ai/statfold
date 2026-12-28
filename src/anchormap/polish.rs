@@ -499,6 +499,22 @@ pub fn fit_ranked_polished_selected_leading(
     let (y, r) = super::global::fit_ranked_selected_leading(x, n, d, fit)?;
     Ok((polish(x, n, d, &y, p)?, r))
 }
+/// Explicit selected/leading fit with NumPy-compatible setup draws.
+/// Local polish retains the existing native RNG; no complete source RNG parity claim.
+pub fn fit_ranked_polished_selected_leading_numpy_setup(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    fit: &super::SmallParams,
+    p: PolishParams,
+) -> Result<(Vec<[f32; 2]>, super::global::LeadingFitReceipt), Error> {
+    if d > 256 {
+        let (projected, nd) = super::init::pca_scores(x, n, d, 256)?;
+        return fit_ranked_polished_selected_leading_numpy_setup(&projected, n, nd, fit, p);
+    }
+    let (y, r) = super::global::fit_ranked_selected_leading_numpy_setup(x, n, d, fit)?;
+    Ok((polish(x, n, d, &y, p)?, r))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -662,5 +678,41 @@ mod leading_fit_tests {
             a,
             fit_ranked_polished_selected_leading(&x, n, d, &fit, p).unwrap()
         );
+    }
+}
+
+#[cfg(test)]
+mod numpy_setup_polish_mount {
+    use super::*;
+    #[test]
+    fn explicit_polish_and_seed_bounds() {
+        let (n, d) = (37, 5);
+        let x: Vec<_> = (0..n)
+            .flat_map(|i| {
+                (0..d).map(move |j| (((i * 73 + j * 31 + i * j * 7) % 257) as f32 - 128.) / 41.)
+            })
+            .collect();
+        let mut fit = super::super::SmallParams {
+            neighbors: 12,
+            local_neighbors: 6,
+            perplexity: 3.,
+            aff_top: 8,
+            landmarks: 8,
+            early_iters: 3,
+            main_iters: 10,
+            ..Default::default()
+        };
+        let p = PolishParams {
+            steps: 3,
+            passes: 2,
+            ..Default::default()
+        };
+        let a = fit_ranked_polished_selected_leading_numpy_setup(&x, n, d, &fit, p).unwrap();
+        assert_eq!(
+            a,
+            fit_ranked_polished_selected_leading_numpy_setup(&x, n, d, &fit, p).unwrap()
+        );
+        fit.seed = u64::MAX;
+        assert!(fit_ranked_polished_selected_leading_numpy_setup(&x, n, d, &fit, p).is_err());
     }
 }

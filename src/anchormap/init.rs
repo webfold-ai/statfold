@@ -6,6 +6,7 @@ use super::{distance_sq, finite, points, Error, MAX_D, MAX_N};
 use crate::gram::{chol_solve, cholesky};
 use crate::rng::SplitMix64;
 pub mod leading;
+pub mod numpy_rng;
 const MAX_CENTRES: usize = 256;
 fn f64_finite(x: &[f64]) -> bool {
     x.iter().all(|x| x.is_finite())
@@ -576,6 +577,52 @@ pub fn emeans(
     let perms: Vec<_> = (0..epochs).map(|_| shuffle(n, &mut rng)).collect();
     emeans_with_permutations(x, n, d, k, &first, &perms, batch)
 }
+/// Explicit exact NumPy setup permutation stream (scalar u64 seed).
+pub fn emeans_numpy(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    k: usize,
+    epochs: usize,
+    batch: usize,
+    seed: u64,
+) -> Result<Centres, Error> {
+    emeans_numpy_indexed(x, n, d, None, k, epochs, batch, seed)
+}
+/// Repeated row indices, preserving source NumPy setup without expansion.
+pub fn emeans_numpy_repeated(
+    x: &[f32],
+    nb: usize,
+    d: usize,
+    rows: &[usize],
+    k: usize,
+    epochs: usize,
+    batch: usize,
+    seed: u64,
+) -> Result<Centres, Error> {
+    emeans_numpy_indexed(x, nb, d, Some(rows), k, epochs, batch, seed)
+}
+fn emeans_numpy_indexed(
+    x: &[f32],
+    nb: usize,
+    d: usize,
+    rows: Option<&[usize]>,
+    k: usize,
+    epochs: usize,
+    batch: usize,
+    seed: u64,
+) -> Result<Centres, Error> {
+    let n = rows.map_or(nb, |r| r.len());
+    if n == 0 || n > MAX_N || epochs == 0 || epochs > 32 {
+        return Err(Error::Parameter);
+    }
+    let mut rng = numpy_rng::NumpyPcg64::new(seed);
+    let first = rng.permutation(n)?;
+    let perms = (0..epochs)
+        .map(|_| rng.permutation(n))
+        .collect::<Result<Vec<_>, _>>()?;
+    emeans_indexed(x, nb, d, rows, k, &first, &perms, batch)
+}
 /// E-means over repeated source-row identifiers, without expanding them.
 pub fn emeans_repeated(
     x: &[f32],
@@ -963,5 +1010,135 @@ mod pca_tests {
         let (z, k) = pca_scores(&x, 5, 2, 1).unwrap();
         assert_eq!(k, 1);
         assert!(z.iter().map(|v| v * v).sum::<f32>() > 9.99);
+    }
+}
+#[cfg(test)]
+mod numpy_emeans_oracle {
+    use super::*;
+    #[test]
+    fn exact_cpp_seeded_centres() {
+        let x: Vec<f32> = (0..37)
+            .flat_map(|i| {
+                (0..5).map(move |j| (((i * 73 + j * 31 + i * j * 7) % 257) as f32 - 128.) / 41.)
+            })
+            .collect();
+        let rows: Vec<usize> = (0..61).map(|i| (i * 13 + i / 7) % 37).collect();
+        let c = emeans_numpy(&x, 37, 5, 7, 3, 16, 0).unwrap();
+        assert_eq!(
+            c.assignment,
+            vec![
+                3, 3, 4, 5, 0, 4, 1, 2, 4, 2, 6, 4, 2, 6, 1, 3, 5, 4, 3, 5, 2, 1, 4, 3, 1, 4, 3, 2,
+                1, 3, 2, 1, 2, 2, 1, 6, 3
+            ]
+        );
+        assert_eq!(c.counts, vec![1, 7, 8, 8, 7, 3, 3]);
+        assert_eq!(
+            c.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            vec![
+                3222350773, 3209972461, 1058806010, 1073946424, 3224499075, 1074341010, 1068539133,
+                1058922924, 3189103240, 1071871194, 1047757600, 3181533031, 3214345791, 1032821788,
+                3219665395, 3217235768, 3208540260, 3217286918, 1070391496, 1062233063, 3209914004,
+                1067282303, 1075378626, 3211609263, 3207166516, 1059078810, 3224260375, 1044893197,
+                3213382464, 1072514223, 1073946424, 3222282573, 3197219049, 3223305574, 3204925657
+            ]
+        );
+        let c = emeans_numpy_repeated(&x, 37, 5, &rows, 7, 3, 16, 0).unwrap();
+        assert_eq!(
+            c.assignment,
+            vec![
+                6, 1, 6, 5, 0, 3, 0, 0, 3, 3, 2, 6, 0, 0, 6, 0, 0, 4, 3, 2, 2, 5, 2, 3, 1, 6, 4, 1,
+                2, 4, 1, 6, 1, 6, 5, 1, 6, 5, 0, 3, 3, 2, 3, 1, 2, 6, 0, 0, 4, 0, 3, 0, 5, 2, 3, 1,
+                6, 0, 0, 2, 4
+            ]
+        );
+        assert_eq!(c.counts, vec![14, 8, 9, 10, 5, 5, 10]);
+        assert_eq!(
+            c.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            vec![
+                3216928868, 1072309623, 3194481304, 1067866876, 3218302612, 1065915867, 3217568244,
+                1057066908, 3221749760, 1069649820, 1067831152, 3216019534, 3220929938, 3203129720,
+                3213223331, 1074703445, 1067440138, 1063593654, 1066764958, 1062243293, 3219179470,
+                1035849867, 1073250784, 1022346266, 1072718822, 1063798254, 1059051530, 1077301867,
+                3214473665, 3216847028, 3218565669, 3218340609, 3218115549, 1049517160, 1050417402
+            ]
+        );
+        let c = emeans_numpy(&x, 37, 5, 7, 3, 16, 20261228).unwrap();
+        assert_eq!(
+            c.assignment,
+            vec![
+                4, 4, 0, 1, 5, 0, 3, 6, 2, 5, 1, 2, 5, 1, 3, 5, 1, 0, 5, 4, 4, 1, 5, 4, 1, 5, 4, 1,
+                3, 4, 1, 3, 1, 4, 3, 1, 4
+            ]
+        );
+        assert_eq!(c.counts, vec![3, 10, 2, 5, 9, 7, 1]);
+        assert_eq!(
+            c.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            vec![
+                1059897210, 1060442811, 1077220027, 3215496666, 3215223866, 1067235538, 3215455746,
+                3208049220, 3221205012, 3189103242, 3220202470, 1056964608, 1077424628, 3212939164,
+                1068422219, 1073803204, 1070509141, 1067153698, 1062243293, 1070959261, 3212018463,
+                3217224402, 3216178667, 1062261480, 1064352948, 3216928868, 1072309623, 3194481304,
+                1067866876, 3218302612, 1078243028, 3214882866, 1060442811, 1076503927, 3218361069
+            ]
+        );
+        let c = emeans_numpy_repeated(&x, 37, 5, &rows, 7, 3, 16, 20261228).unwrap();
+        assert_eq!(
+            c.assignment,
+            vec![
+                0, 2, 0, 3, 1, 4, 1, 1, 4, 4, 1, 0, 1, 3, 0, 1, 3, 5, 5, 2, 2, 4, 2, 6, 5, 0, 3, 2,
+                2, 3, 2, 0, 2, 0, 3, 5, 0, 3, 1, 4, 4, 1, 5, 2, 0, 0, 1, 3, 5, 1, 4, 1, 4, 2, 6, 5,
+                0, 1, 3, 2, 3
+            ]
+        );
+        assert_eq!(c.counts, vec![11, 12, 11, 10, 8, 7, 2]);
+        assert_eq!(
+            c.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            vec![
+                3217114868, 3218119269, 3219123670, 1053951405, 1049933802, 3210654462, 1065864717,
+                3214405466, 1071968622, 3217065268, 1071193622, 3214641066, 3207926459, 3220462871,
+                3196450249, 3216028627, 1070775121, 1074437465, 3213471125, 3205389417, 1075762251,
+                1057169208, 1071030871, 1067654968, 3207721859, 1028115978, 3213976780, 1067545361,
+                1033698647, 1075729369, 1067808418, 1078243028, 3216315067, 1052463404, 1074355625
+            ]
+        );
+        let c = emeans_numpy(&x, 37, 5, 7, 3, 16, 4294967313).unwrap();
+        assert_eq!(
+            c.assignment,
+            vec![
+                4, 1, 3, 6, 1, 3, 5, 5, 3, 6, 2, 3, 1, 2, 5, 1, 2, 5, 1, 2, 6, 2, 3, 0, 2, 3, 0, 6,
+                5, 0, 6, 5, 4, 6, 5, 6, 1
+            ]
+        );
+        assert_eq!(c.counts, vec![3, 6, 6, 6, 2, 7, 7]);
+        assert_eq!(
+            c.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            vec![
+                3207926459, 3219384070, 3224805975, 1075174025, 1067603818, 3218122369, 1057442008,
+                3202675054, 1071320722, 3198037450, 1068081219, 3214985166, 1051645003, 3222231423,
+                1069104219, 3215428466, 1069752120, 1074867125, 3214234965, 3201856654, 3224754825,
+                3223271474, 3221788123, 3219384070, 3216417367, 1074472539, 1063657957, 1068831419,
+                1065645502, 1059565954, 1065236302, 3207634173, 3216841182, 3203571397, 3215029009
+            ]
+        );
+        let c = emeans_numpy_repeated(&x, 37, 5, &rows, 7, 3, 16, 4294967313).unwrap();
+        assert_eq!(
+            c.assignment,
+            vec![
+                6, 4, 3, 1, 5, 2, 5, 5, 2, 2, 3, 6, 5, 1, 6, 5, 1, 0, 2, 4, 4, 2, 6, 2, 0, 6, 1, 4,
+                4, 1, 4, 6, 4, 3, 1, 0, 3, 1, 5, 2, 2, 3, 2, 4, 3, 6, 5, 1, 0, 5, 2, 5, 2, 6, 2, 0,
+                6, 5, 1, 4, 1
+            ]
+        );
+        assert_eq!(c.counts, vec![5, 10, 12, 6, 9, 10, 9]);
+        assert_eq!(
+            c.values.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            vec![
+                3208335660, 3219752351, 1062734334, 3195977805, 1075501385, 3216028627, 1070775121,
+                1074437465, 3213471125, 3205389417, 1074594325, 1064534815, 1067586768, 1065847667,
+                1051235804, 3182897035, 3217065268, 3225078776, 1073196223, 1057305608, 1073912324,
+                3216451467, 3208199259, 3221668772, 3148978901, 3215128386, 1069240620, 3209726941,
+                1073087103, 3217951869, 3217019801, 3214973799, 3212927798, 3208926727, 3204834723
+            ]
+        );
     }
 }

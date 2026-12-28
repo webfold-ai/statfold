@@ -593,7 +593,7 @@ pub fn fit_ranked_small(
     d: usize,
     p: &super::SmallParams,
 ) -> Result<Vec<[f32; 2]>, Error> {
-    fit_ranked_impl(x, n, d, p, false, super::init::classical_mds).map(|v| v.0)
+    fit_ranked_impl(x, n, d, p, false, false, super::init::classical_mds).map(|v| v.0)
 }
 /// Explicit source CPU geometry selector, retaining a per-fit cache and
 /// repulsion mode receipt. Unsupported bounded geometry returns Error;
@@ -604,7 +604,7 @@ pub fn fit_ranked_selected(
     d: usize,
     p: &super::SmallParams,
 ) -> Result<(Vec<[f32; 2]>, RepulsionReceipt), Error> {
-    fit_ranked_impl(x, n, d, p, true, super::init::classical_mds)
+    fit_ranked_impl(x, n, d, p, true, false, super::init::classical_mds)
 }
 /// Per-MDS invocation disposition: quality geometry probes and centre seed.
 #[derive(Debug, Clone, PartialEq)]
@@ -621,7 +621,33 @@ pub fn fit_ranked_selected_leading(
     p: &super::SmallParams,
 ) -> Result<(Vec<[f32; 2]>, LeadingFitReceipt), Error> {
     let mut paths = Vec::with_capacity(3);
-    let (y, repulsion) = fit_ranked_impl(x, n, d, p, true, |mat, k| {
+    let (y, repulsion) = fit_ranked_impl(x, n, d, p, true, false, |mat, k| {
+        let result = super::init::leading::classical_mds_leading(mat, k)?;
+        paths.push(result.path);
+        Ok(result.coordinates)
+    })?;
+    Ok((
+        y,
+        LeadingFitReceipt {
+            repulsion,
+            mds: paths,
+        },
+    ))
+}
+/// Explicit source NumPy PCG64 setup stream for E-means and cluster sampling;
+/// the existing iterative optimizer and polish RNG semantics remain unchanged.
+pub fn fit_ranked_selected_leading_numpy_setup(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    p: &super::SmallParams,
+) -> Result<(Vec<[f32; 2]>, LeadingFitReceipt), Error> {
+    // Source setup adds bounded child seeds; never wrap the declared seed.
+    if p.seed.checked_add(3000).is_none() {
+        return Err(Error::Parameter);
+    }
+    let mut paths = Vec::with_capacity(3);
+    let (y, repulsion) = fit_ranked_impl(x, n, d, p, true, true, |mat, k| {
         let result = super::init::leading::classical_mds_leading(mat, k)?;
         paths.push(result.path);
         Ok(result.coordinates)
@@ -640,14 +666,28 @@ fn fit_ranked_impl(
     d: usize,
     p: &super::SmallParams,
     selected: bool,
+    numpy_setup: bool,
     mut mds: impl FnMut(&[f64], usize) -> Result<Vec<[f64; 2]>, Error>,
 ) -> Result<(Vec<[f32; 2]>, RepulsionReceipt), Error> {
     if d > 256 {
         let (projected, nd) = super::init::pca_scores(x, n, d, 256)?;
-        return fit_ranked_impl(&projected, n, nd, p, selected, mds);
+        return fit_ranked_impl(&projected, n, nd, p, selected, numpy_setup, mds);
     }
 
-    use super::init::{centre_initial_with, emeans, emeans_repeated, weighted_smacof};
+    use super::init::{
+        centre_initial_with, emeans as native_emeans, emeans_numpy, emeans_numpy_repeated,
+        emeans_repeated as native_repeated, weighted_smacof,
+    };
+    let emeans = if numpy_setup {
+        emeans_numpy
+    } else {
+        native_emeans
+    };
+    let emeans_repeated = if numpy_setup {
+        emeans_numpy_repeated
+    } else {
+        native_repeated
+    };
     use super::{build_affinity, repulsion_exact, step, AdmittedCsr, SmallParams};
     use crate::rng::SplitMix64;
     if n < 4
@@ -788,16 +828,32 @@ fn fit_ranked_impl(
     }
     // Source nested cluster pool (sampled repeated centre rows, not expanded).
     let mut setup_rng = SplitMix64::new(q.seed);
-    let rows: Vec<_> = (0..n)
-        .map(|_| groups[setup_rng.below(n as u64) as usize])
-        .collect();
+    let mut source_rng = super::init::numpy_rng::NumpyPcg64::new(q.seed);
+    let rows: Vec<_> = if numpy_setup {
+        (0..n)
+            .map(|_| source_rng.below(n).map(|i| groups[i]))
+            .collect::<Result<_, _>>()?
+    } else {
+        (0..n)
+            .map(|_| groups[setup_rng.below(n as u64) as usize])
+            .collect()
+    };
     let kmax = (c.counts.len() / 2).clamp(2, MAX_CENTRES);
     let kmin = 8.min(kmax);
     let mut pool = Vec::new();
     for j in 0..16 {
-        let kl = ((kmin as f64).ln() + setup_rng.unit() * ((kmax as f64).ln() - (kmin as f64).ln()))
-            .exp()
-            .round() as usize;
+        let kl = ((kmin as f64).ln()
+            + (if numpy_setup {
+                source_rng.unit()
+            } else {
+                setup_rng.unit()
+            }) * ((kmax as f64).ln() - (kmin as f64).ln()))
+        .exp();
+        let kl = if numpy_setup {
+            kl.round_ties_even()
+        } else {
+            kl.round()
+        } as usize;
         let cc = emeans_repeated(
             &c.values,
             c.counts.len(),
@@ -1180,5 +1236,35 @@ mod selector_mount_tests {
         let (c, receipt2) = fit_ranked_selected(&x, n, d, &p).unwrap();
         assert_eq!(b, c);
         assert_eq!(receipt, receipt2);
+    }
+}
+#[cfg(test)]
+mod numpy_setup_mount {
+    use super::*;
+    #[test]
+    fn deterministic_explicit_source_setup() {
+        let (n, d) = (37, 5);
+        let x: Vec<_> = (0..n)
+            .flat_map(|i| {
+                (0..d).map(move |j| (((i * 73 + j * 31 + i * j * 7) % 257) as f32 - 128.) / 41.)
+            })
+            .collect();
+        let p = super::super::SmallParams {
+            neighbors: 12,
+            local_neighbors: 6,
+            perplexity: 3.,
+            aff_top: 8,
+            landmarks: 8,
+            early_iters: 3,
+            main_iters: 10,
+            ..Default::default()
+        };
+        let a = fit_ranked_selected_leading_numpy_setup(&x, n, d, &p).unwrap();
+        assert_eq!(a.0.len(), n);
+        assert_eq!(a.1.repulsion.exact_steps, 13);
+        assert_eq!(
+            a,
+            fit_ranked_selected_leading_numpy_setup(&x, n, d, &p).unwrap()
+        );
     }
 }
