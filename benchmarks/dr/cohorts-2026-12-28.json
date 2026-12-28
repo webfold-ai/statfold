@@ -1,0 +1,34 @@
+{
+  "upstream_data_git_blob": "702a87da3522d3389c095c34c6fe0999f7b0a635",
+  "upstream_data_sha256": "a45091b88019bd2405d3037d9cbb5697becce549808e73c65612a91c77e96ece",
+  "numpy": "2.3.5",
+  "sklearn": "1.8.0",
+  "synthetic_seed": 20261228,
+  "shared_initial_seed": 0,
+  "geodesic_source_seed": 0,
+  "datasets": [
+    {
+      "name": "digits",
+      "rows": 1797,
+      "features": 64,
+      "geodesic_sources": 300,
+      "hashes_sha256": {
+        "fixture/initial.f32": "a1a289505c2f72c3f6cf84023ec6c8a6250c24a380b56b58d7e15a6625d75a2c",
+        "fixture/x.f32": "a627aed550b0b29bf76a981bc1ecbab5ef775aac454c94154f20ec9f61a04c83",
+        "score-only/labels.tsv": "4f842b65207ee4f69989043b53f7d71c0e1a28cde9231bf3b9ea4335e090634d",
+        "score-only/sources.tsv": "3e1332a8c3fc9968289216e7676d03afd95fdd4ddd2899aad1eb93127ff5f50b"
+      }
+    },
+    {
+      "name": "scurve256",
+      "rows": 256,
+      "features": 3,
+      "geodesic_sources": 256,
+      "hashes_sha256": {
+        "fixture/initial.f32": "d70124864f7f9b8c44f35285c41fdd717f38932a43e09a780819430dd4bcc597",
+        "fixture/x.f32": "5f056c1928bc686b68d2a8d418f600591f2d42777502fe5f7057eefd32511de8",
+        "score-only/sources.tsv": "41ea07541aac87524737b5c3c09ca137cd1d84c3483f0cb24da4656b157c9b40"
+      }
+    }
+  ]
+}
