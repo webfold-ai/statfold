@@ -1,0 +1,40 @@
+{
+  "protocol": "frozen second cohort; label-free fit; six repetitions; one logical CPU @2, one worker; k=10 average rank ties; exact independent score; no tuning",
+  "numpy": "2.3.5",
+  "sklearn": "1.8.0",
+  "wine_source": "sklearn.datasets.load_wine bundled, all178 rows; population standardization in float64 then f32",
+  "hierarchy_source": {
+    "upstream_data_git_blob": "702a87da3522d3389c095c34c6fe0999f7b0a635",
+    "n": 512,
+    "d": 50,
+    "seed": 20261229
+  },
+  "initial_seed": 0,
+  "geodesic_source_seed": 0,
+  "datasets": [
+    {
+      "name": "wine178",
+      "rows": 178,
+      "features": 13,
+      "geodesic_sources": 178,
+      "hashes_sha256": {
+        "fixture/initial.f32": "6c7cd5408f8760afe97f01401c08f7567f6902f70f8ad98b6044892cef2bff02",
+        "fixture/x.f32": "ce0901cfb25fa1ab7791a47632b40d367d82a8a9918f2d45f2eb70a4a22f6856",
+        "score-only/labels.tsv": "63c4f66f4a61d90054b24f4adc0b8fdb9219ddc6a27e7d92a3d32d538266e555",
+        "score-only/sources.tsv": "8f0bfe16bc3945e9fe75725365c032a9d57d1572f9a33ab92b6c95492ffd3f4c"
+      }
+    },
+    {
+      "name": "hierarchy512",
+      "rows": 512,
+      "features": 50,
+      "geodesic_sources": 300,
+      "hashes_sha256": {
+        "fixture/initial.f32": "97c5da216e5e19d854ef9effa92f33b3d234f448fe4dff60635d0918eca3e41c",
+        "fixture/x.f32": "3a4c74277d4fd0f0a979fa972a98454a85bb00bf3e7b6dd76467c05289988cb7",
+        "score-only/labels.tsv": "9bd1014f84d6494b7005488e2d4ef115de5d7fdb987204354c211c6782be1104",
+        "score-only/sources.tsv": "6fab5912287a2d6cc0a2196f08df313e974bcf938b54d1b57b2314a2bb9b3782"
+      }
+    }
+  ]
+}
