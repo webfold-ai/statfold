@@ -1,0 +1,7 @@
+import ctypes as C,numpy as np
+from scipy.spatial.distance import cdist
+from scipy.sparse.csgraph import dijkstra
+lib=C.CDLL('./global_oracle.so');ptr=lambda a:C.c_void_p(a.ctypes.data); f=lambda s:np.fromfile(s+'.f32','<f4'); d=lambda s:np.fromfile(s+'.f64','<f8'); i=lambda s:np.fromfile(s+'.i64','<i8')
+b=f('rank-in');lib.rank_ref(ptr(b),C.c_size_t(len(b)));r=f('rank-out');print('rank max',np.max(np.abs(b-r)),'exact',np.array_equal(b,r));assert np.max(np.abs(b-r))<1e-6
+n,k=97,11;y=f('global-y');lab=i('global-labels').astype(np.int32);cnt=np.bincount(lab,minlength=k).astype(np.float32);ok=np.flatnonzero(cnt).astype(np.int32);a,b=np.triu_indices(len(ok),1);a=a.astype(np.int32);b=b.astype(np.int32);dh=d('cluster-target');out=np.empty_like(y);lib.cluster_ref.restype=C.c_double;r=lib.cluster_ref(C.c_int64(n),k,ptr(y),ptr(lab),ptr(cnt),ptr(ok),len(ok),ptr(a),ptr(b),len(a),ptr(dh),ptr(out));print('cluster max',np.max(np.abs(out-f('cluster-out'))),'corr',abs(r-d('cluster-corr')[0]));assert np.max(np.abs(out-f('cluster-out')))<1e-7;assert abs(r-d('cluster-corr')[0])<1e-12
+c=f('geo-centres').reshape(k,4);D=cdist(c,c);kg=3;nbr=np.argpartition(D,kg,1)[:,:kg+1];G=np.full_like(D,np.inf);G[np.arange(k)[:,None],nbr]=D[np.arange(k)[:,None],nbr];G=np.minimum(G,G.T);np.fill_diagonal(G,np.inf);G=dijkstra(G,directed=False);bad=~np.isfinite(G);off=~bad&(D>0);G[bad]=D[bad]*(np.median(G[off]/D[off]) if off.any() else 1);native=d('geo-out').reshape(k,k);print('geodesic max',np.max(np.abs(G-native)));assert np.max(np.abs(G-native))<1e-10

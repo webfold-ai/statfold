@@ -370,11 +370,27 @@ pub fn emeans_with_permutations(
     epochs: &[Vec<usize>],
     batch: usize,
 ) -> Result<Centres, Error> {
-    if n == 0
+    emeans_indexed(x, n, d, None, k, first, epochs, batch)
+}
+fn emeans_indexed(
+    x: &[f32],
+    nb: usize,
+    d: usize,
+    rows: Option<&[usize]>,
+    k: usize,
+    first: &[usize],
+    epochs: &[Vec<usize>],
+    batch: usize,
+) -> Result<Centres, Error> {
+    let n = rows.map_or(nb, |r| r.len());
+    if nb == 0
+        || nb > MAX_N
+        || rows.is_some_and(|r| r.iter().any(|&j| j >= nb))
+        || n == 0
         || n > MAX_N
         || d == 0
         || d > MAX_D
-        || n.checked_mul(d) != Some(x.len())
+        || nb.checked_mul(d) != Some(x.len())
         || k < 2
         || k > MAX_CENTRES
         || k > n
@@ -387,9 +403,13 @@ pub fn emeans_with_permutations(
     {
         return Err(Error::Shape);
     }
+    let row = |i: usize| {
+        let j = rows.map_or(i, |r| r[i]);
+        &x[j * d..(j + 1) * d]
+    };
     let mut c: Vec<f32> = first[..k]
         .iter()
-        .flat_map(|&i| x[i * d..(i + 1) * d].iter().copied())
+        .flat_map(|&i| row(i).iter().copied())
         .collect();
     let mut mass = vec![1e-10f32; k];
     let mut sums: Vec<f32> = c.iter().map(|v| v * 1e-10).collect();
@@ -404,12 +424,21 @@ pub fn emeans_with_permutations(
             sm.fill(0.);
             let index = AssignIndex::new(&c, d);
             let mut acc = vec![0.; k];
+            let base_labels = rows.map(|_| {
+                x.chunks_exact(d)
+                    .map(|r| index.assign(r, &mut acc))
+                    .collect::<Vec<_>>()
+            });
             for &i in &p[s..(s + batch).min(n)] {
-                let row = &x[i * d..(i + 1) * d];
-                let j = index.assign(row, &mut acc);
+                let raw = row(i);
+                let j = if let Some(ref a) = base_labels {
+                    a[rows.unwrap()[i]]
+                } else {
+                    index.assign(raw, &mut acc)
+                };
                 cnt[j] += 1.;
                 for h in 0..d {
-                    sm[j * d + h] += row[h];
+                    sm[j * d + h] += raw[h];
                 }
             }
             let alpha = 0.5
@@ -429,9 +458,15 @@ pub fn emeans_with_permutations(
     let labels = |c: &[f32]| {
         let index = AssignIndex::new(c, d);
         let mut acc = vec![0.; k];
-        x.chunks_exact(d)
+        let base = x
+            .chunks_exact(d)
             .map(|r| index.assign(r, &mut acc))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        if let Some(rows) = rows {
+            rows.iter().map(|&j| base[j]).collect()
+        } else {
+            base
+        }
     };
     let mut a = labels(&c);
     let mut counts = vec![0usize; k];
@@ -441,15 +476,12 @@ pub fn emeans_with_permutations(
     if counts.contains(&0) {
         let mut order: Vec<_> = (0..n).collect();
         order.sort_unstable_by(|&i, &j| {
-            distance_sq(&x[j * d..(j + 1) * d], &c[a[j] * d..(a[j] + 1) * d])
-                .total_cmp(&distance_sq(
-                    &x[i * d..(i + 1) * d],
-                    &c[a[i] * d..(a[i] + 1) * d],
-                ))
+            distance_sq(row(j), &c[a[j] * d..(a[j] + 1) * d])
+                .total_cmp(&distance_sq(row(i), &c[a[i] * d..(a[i] + 1) * d]))
                 .then(i.cmp(&j))
         });
         for (&i, j) in order.iter().zip((0..k).filter(|&j| counts[j] == 0)) {
-            c[j * d..(j + 1) * d].copy_from_slice(&x[i * d..(i + 1) * d]);
+            c[j * d..(j + 1) * d].copy_from_slice(row(i));
         }
         a = labels(&c);
         counts.fill(0);
@@ -460,7 +492,7 @@ pub fn emeans_with_permutations(
     let mut sm = vec![0f64; k * d];
     for (i, &j) in a.iter().enumerate() {
         for h in 0..d {
-            sm[j * d + h] += x[i * d + h] as f64;
+            sm[j * d + h] += row(i)[h] as f64;
         }
     }
     for j in 0..k {
@@ -500,6 +532,26 @@ pub fn emeans(
     let first = shuffle(n, &mut rng);
     let perms: Vec<_> = (0..epochs).map(|_| shuffle(n, &mut rng)).collect();
     emeans_with_permutations(x, n, d, k, &first, &perms, batch)
+}
+/// E-means over repeated source-row identifiers, without expanding them.
+pub fn emeans_repeated(
+    x: &[f32],
+    nb: usize,
+    d: usize,
+    rows: &[usize],
+    k: usize,
+    epochs: usize,
+    batch: usize,
+    seed: u64,
+) -> Result<Centres, Error> {
+    let n = rows.len();
+    if n > MAX_N || n == 0 || epochs > 32 || epochs == 0 {
+        return Err(Error::Parameter);
+    }
+    let mut rng = SplitMix64::new(seed);
+    let first = shuffle(n, &mut rng);
+    let perms: Vec<_> = (0..epochs).map(|_| shuffle(n, &mut rng)).collect();
+    emeans_indexed(x, nb, d, Some(rows), k, &first, &perms, batch)
 }
 /// Source initialization once the chosen centre target matrix is supplied.
 /// The caller may use straight-line or separately computed geodesic target.
@@ -629,5 +681,19 @@ mod tests {
         let y = centre_initial(&x, 6, 2, &c, &ds, 10, 3, 10.).unwrap();
         assert!(points(&y));
         assert_eq!(y.len(), 6);
+    }
+    #[test]
+    fn repeated_source_rows_exactly_match_expanded_emeans() {
+        let x = [0., 0., 1., 0., 0., 1., 2., 3.];
+        let ids = [0, 0, 1, 1, 2, 3, 3, 1, 0, 2, 3];
+        let expanded: Vec<_> = ids
+            .iter()
+            .flat_map(|&j| x[j * 2..(j + 1) * 2].iter().copied())
+            .collect();
+        let a = emeans(&expanded, ids.len(), 2, 3, 3, 5, 19).unwrap();
+        let b = emeans_repeated(&x, 4, 2, &ids, 3, 3, 5, 19).unwrap();
+        assert_eq!(a.values, b.values);
+        assert_eq!(a.assignment, b.assignment);
+        assert_eq!(a.counts, b.counts);
     }
 }
