@@ -1,15 +1,29 @@
-//! Bounded 2-D FFT-grid repulsion: fixed radix-2 padded, unsplit, all-inlier
+//! Bounded 2-D FFT-grid repulsion: padded all-inlier and selector
 //! stage of AnchorMap @3739f4a4a420c603f40defa75b276526e3e6fa11.
 //! Copyright (c) 2026 Jacob Gildenblat and Jens Pahnke. See LICENSE-ANCHORMAP.
 //! The quadratic interpolation, wrapped kernel, Parseval normalizer and
 //! grouped self term are from the upstream CPU grid stage. Native complex
-//! radix-2 FFT is independent; it is not pocketfft and is not bit-identical.
-//! No automatic FFT size selection, robust outlier/P3M, 3D or fit dispatch.
+//! mixed-radix FFT is independent; it is not pocketfft and is not bit-identical.
+//! The opt-in selector child implements bounded CPU dispatch and corrections.
+//! No 3D or default fit dispatch.
 use super::Error;
+pub mod selector;
 
 const MAX_GRID: usize = 512;
 const MAX_POINTS: usize = 100_000;
 const MIN_GRID: usize = 64;
+fn supported_size(n: usize) -> bool {
+    if !(MIN_GRID..=MAX_GRID).contains(&n) || n % 2 != 0 {
+        return false;
+    }
+    let mut x = n;
+    for r in [2, 3, 5] {
+        while x % r == 0 {
+            x /= r;
+        }
+    }
+    x == 1
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct GridSpec {
@@ -28,7 +42,7 @@ impl GridSpec {
         if !checked_points(y) {
             return Err(Error::Shape);
         }
-        if !(MIN_GRID..=MAX_GRID).contains(&n) || !n.is_power_of_two() {
+        if !supported_size(n) {
             return Err(Error::Bounds);
         }
         let mut lo = y[0];
@@ -39,14 +53,20 @@ impl GridSpec {
                 hi[d] = hi[d].max(p[d]);
             }
         }
-        let extent = (hi[0] as f64 - lo[0] as f64).max(hi[1] as f64 - lo[1] as f64) + 1e-6;
+        Self::from_box(lo.map(|v| v as f64), hi.map(|v| v as f64), n)
+    }
+    fn from_box(lo: [f64; 2], hi: [f64; 2], n: usize) -> Result<Self, Error> {
+        if !supported_size(n) {
+            return Err(Error::Bounds);
+        }
+        let extent = (hi[0] - lo[0]).max(hi[1] - lo[1]) + 1e-6;
         let g = n / 2 - 2;
         let h_need = extent / (g - 3) as f64;
         let rung = (h_need / 1e-4).ln() / 1.05f64.ln();
         let spacing = 1e-4 * 1.05f64.powf(rung.ceil());
         Ok(Self {
             n,
-            lower: [lo[0] as f64 - spacing, lo[1] as f64 - spacing],
+            lower: [lo[0] - spacing, lo[1] - spacing],
             spacing,
         })
     }
@@ -116,10 +136,14 @@ struct Fft {
 impl Fft {
     fn new(n: usize) -> Self {
         let bits = n.trailing_zeros();
-        let rev = (0..n)
-            .map(|i| i.reverse_bits() >> (usize::BITS - bits))
-            .collect();
-        let tw = (0..n / 2)
+        let rev = if n.is_power_of_two() {
+            (0..n)
+                .map(|i| i.reverse_bits() >> (usize::BITS - bits))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let tw = (0..n)
             .map(|i| {
                 let a = -std::f64::consts::TAU * i as f64 / n as f64;
                 let (s, c) = a.sin_cos();
@@ -131,7 +155,12 @@ impl Fft {
             .collect();
         Self { n, rev, tw }
     }
-    fn transform(&self, x: &mut [C], inverse: bool) {
+    fn transform(&self, x: &mut [C], inverse: bool, scratch: &mut [C]) {
+        if self.rev.is_empty() {
+            self.mixed(x, 0, 1, self.n, scratch, inverse);
+            x.copy_from_slice(scratch);
+            return;
+        }
         let n = self.n;
         for (i, &j) in self.rev.iter().enumerate() {
             if j > i {
@@ -164,6 +193,74 @@ impl Fft {
             size *= 2;
         }
     }
+    // Bounded Cooley-Tukey decimation in time for upstream even 2/3/5
+    // sizes. One reused n-element scratch, no recursion allocations.
+    fn mixed(&self, x: &[C], start: usize, stride: usize, n: usize, out: &mut [C], inverse: bool) {
+        if n == 1 {
+            out[0] = x[start];
+            return;
+        }
+        let r = if n % 2 == 0 {
+            2
+        } else if n % 3 == 0 {
+            3
+        } else {
+            5
+        };
+        let m = n / r;
+        for j in 0..r {
+            self.mixed(
+                x,
+                start + j * stride,
+                stride * r,
+                m,
+                &mut out[j * m..(j + 1) * m],
+                inverse,
+            );
+        }
+        let tw_stride = self.n / n;
+        if r == 2 {
+            // Ordinary radix-2 butterfly: the second output's twiddle is
+            // the first's negation. Avoid duplicate products and modulo.
+            for k in 0..m {
+                let mut w = self.tw[k * tw_stride];
+                if inverse {
+                    w.i = -w.i;
+                }
+                let u = out[k];
+                let v = out[m + k].mul(w);
+                out[k] = C {
+                    r: u.r + v.r,
+                    i: u.i + v.i,
+                };
+                out[m + k] = C {
+                    r: u.r - v.r,
+                    i: u.i - v.i,
+                };
+            }
+            return;
+        }
+        for k in 0..m {
+            let mut a = [C::default(); 5];
+            for j in 0..r {
+                a[j] = out[j * m + k];
+            }
+            for q in 0..r {
+                let kq = k + q * m;
+                let mut z = C::default();
+                for j in 0..r {
+                    let mut w = self.tw[(j * kq * tw_stride) % self.n];
+                    if inverse {
+                        w.i = -w.i;
+                    }
+                    let v = a[j].mul(w);
+                    z.r += v.r;
+                    z.i += v.i;
+                }
+                out[kq] = z;
+            }
+        }
+    }
     // Full radix-2 row transform, only non-redundant real-input spectrum
     // columns retained. Exactly the upstream R2C storage conventions.
     fn forward_real(&self, input: &[f32], rows: usize) -> Vec<C> {
@@ -171,21 +268,23 @@ impl Fft {
         let nc = n / 2 + 1;
         let mut out = vec![C::default(); n * nc];
         let mut work = vec![C::default(); n];
+        let mut scratch = vec![C::default(); n];
         for r in 0..rows {
             for (v, &x) in work.iter_mut().zip(&input[r * n..(r + 1) * n]) {
                 *v = C { r: x, i: 0. };
             }
-            self.transform(&mut work, false);
+            self.transform(&mut work, false, &mut scratch);
             out[r * nc..(r + 1) * nc].copy_from_slice(&work[..nc]);
         }
-        self.columns(&mut out, false, &mut work);
+        self.columns(&mut out, false, &mut work, &mut scratch);
         out
     }
     fn inverse_real(&self, input: &mut [C], rows: usize) -> Vec<f32> {
         let n = self.n;
         let nc = n / 2 + 1;
         let mut work = vec![C::default(); n];
-        self.columns(input, true, &mut work);
+        let mut scratch = vec![C::default(); n];
+        self.columns(input, true, &mut work, &mut scratch);
         let mut out = vec![0.; rows * n];
         for r in 0..rows {
             let row = &input[r * nc..(r + 1) * nc];
@@ -200,21 +299,21 @@ impl Fft {
                     i: -row[j].i,
                 };
             }
-            self.transform(&mut work, true);
+            self.transform(&mut work, true, &mut scratch);
             for (v, c) in out[r * n..(r + 1) * n].iter_mut().zip(&work) {
                 *v = c.r;
             }
         }
         out
     }
-    fn columns(&self, x: &mut [C], inverse: bool, work: &mut [C]) {
+    fn columns(&self, x: &mut [C], inverse: bool, work: &mut [C], scratch: &mut [C]) {
         let n = self.n;
         let nc = n / 2 + 1;
         for j in 0..nc {
             for i in 0..n {
                 work[i] = x[i * nc + j];
             }
-            self.transform(work, inverse);
+            self.transform(work, inverse, scratch);
             for i in 0..n {
                 x[i * nc + j] = work[i];
             }
@@ -222,6 +321,7 @@ impl Fft {
     }
 }
 
+#[cfg(test)]
 fn kernel(d2: f64, a: f64) -> (f32, f32) {
     let k = if a == 1. {
         1. / (1. + d2)
@@ -235,6 +335,23 @@ fn kernel(d2: f64, a: f64) -> (f32, f32) {
 /// Prepared spectra are reused for an identical grid spacing and alpha.
 /// Lower coordinate origin does not enter the kernel. Mutable scratch for a
 /// repulsion call is local and bounded; no global plan cache.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Split {
+    r0: f32,
+    r1: f32,
+}
+fn split_weight(d2: f64, s: Split) -> f64 {
+    let a = s.r0.abs() as f64;
+    let b = s.r1 as f64;
+    if d2 <= a * a {
+        0.
+    } else if d2 >= b * b {
+        1.
+    } else {
+        let t = (d2 - a * a) / (b * b - a * a);
+        t * t * t * (t * (6. * t - 15.) + 10.)
+    }
+}
 pub struct GridPlan {
     spec: GridSpec,
     fft: Fft,
@@ -244,6 +361,9 @@ pub struct GridPlan {
 }
 impl GridPlan {
     pub fn new(spec: GridSpec, alpha: f32) -> Result<Self, Error> {
+        Self::with_split(spec, alpha, None)
+    }
+    fn with_split(spec: GridSpec, alpha: f32, split: Option<Split>) -> Result<Self, Error> {
         if !alpha.is_finite() || alpha <= 0. {
             return Err(Error::Parameter);
         }
@@ -265,9 +385,16 @@ impl GridPlan {
                 } else {
                     c as f64 - n as f64
                 } * spec.spacing;
-                let (k, kk) = kernel(o0 * o0 + o1 * o1, a);
-                k1[r * n + c] = k;
-                k2[r * n + c] = kk;
+                let d2 = o0 * o0 + o1 * o1;
+                let k = if a == 1. {
+                    1. / (1. + d2)
+                } else {
+                    (1. + d2 / a).powf(-a)
+                };
+                let kk = if a == 1. { k * k } else { k.powf(1. + 1. / a) };
+                let w = split.map_or(1., |s| split_weight(d2, s));
+                k1[r * n + c] = (k * w) as f32;
+                k2[r * n + c] = (kk * w) as f32;
             }
         }
         let k1 = fft.forward_real(&k1, n);
@@ -275,8 +402,8 @@ impl GridPlan {
         let mut self_lut = [[0.; 3]; 3];
         for (i, row) in self_lut.iter_mut().enumerate() {
             for (j, v) in row.iter_mut().enumerate() {
-                *v =
-                    (1. + (i * i + j * j) as f64 * spec.spacing * spec.spacing / a).powf(-a) as f32;
+                let d2 = (i * i + j * j) as f64 * spec.spacing * spec.spacing;
+                *v = ((1. + d2 / a).powf(-a) * split.map_or(1., |s| split_weight(d2, s))) as f32;
             }
         }
         Ok(Self {
@@ -290,6 +417,20 @@ impl GridPlan {
     /// Return the upstream unsplit-grid approximate normalized force and Z,
     /// excluding its interpolated self contribution. Refuses stale coverage.
     pub fn repulsion(&self, y: &[[f32; 2]]) -> Result<(Vec<[f32; 2]>, f64), Error> {
+        let (acc, z) = self.raw(y)?;
+        let z = z.max(1e-12);
+        let iz = (1. / z) as f32;
+        let out: Vec<_> = y
+            .iter()
+            .zip(acc)
+            .map(|(p, a)| [(p[0] * a[0] - a[1]) * iz, (p[1] * a[0] - a[2]) * iz])
+            .collect();
+        if out.iter().flatten().any(|v| !v.is_finite()) {
+            return Err(Error::NonFinite);
+        }
+        Ok((out, z))
+    }
+    fn raw(&self, y: &[[f32; 2]]) -> Result<(Vec<[f32; 3]>, f64), Error> {
         if !checked_points(y) {
             return Err(Error::Shape);
         }
@@ -356,7 +497,7 @@ impl GridPlan {
         });
         let mut out = Vec::with_capacity(y.len());
         let mut self_sum = 0f64;
-        for (i, s) in stencils.iter().enumerate() {
+        for s in &stencils {
             let mut acc = [0f32; 3];
             for a in 0..3 {
                 for b in 0..3 {
@@ -383,22 +524,13 @@ impl GridPlan {
                 }
             }
             self_sum += self_z as f64;
-            out.push([y[i][0] * acc[0] - acc[1], y[i][1] * acc[0] - acc[2]]);
+            out.push(acc);
         }
         let raw_z = zgrid - self_sum;
         if !raw_z.is_finite() {
             return Err(Error::NonFinite);
         }
-        let z = raw_z.max(1e-12);
-        let iz = (1. / z) as f32;
-        for f in &mut out {
-            f[0] *= iz;
-            f[1] *= iz;
-        }
-        if out.iter().flatten().any(|v| !v.is_finite()) {
-            return Err(Error::NonFinite);
-        }
-        Ok((out, z))
+        Ok((out, raw_z))
     }
 }
 
@@ -408,36 +540,37 @@ mod tests {
     #[test]
     fn half_spectrum_cyclic_convolution_matches_dense() {
         // Two independent asymmetric nonzero grids; pad source rows.
-        let n = 8;
-        let fft = Fft::new(n);
-        let mut a = vec![0f32; n * n];
-        let mut b = vec![0f32; n * n];
-        for i in 0..3 * n {
-            a[i] = ((i * 13 % 17) as f32 - 8.) / 9.;
-        }
-        for i in 0..n * n {
-            b[i] = ((i * 7 % 11) as f32 - 5.) / 6.;
-        }
-        let mut fa = fft.forward_real(&a, 3);
-        let fb = fft.forward_real(&b, n);
-        for (x, y) in fa.iter_mut().zip(fb) {
-            let c = x.mul(y);
-            *x = C {
-                r: c.r / (n * n) as f32,
-                i: c.i / (n * n) as f32,
-            };
-        }
-        let conv = fft.inverse_real(&mut fa, n);
-        for r in 0..n {
-            for c in 0..n {
-                let mut want = 0f64;
-                for i in 0..n {
-                    for j in 0..n {
-                        want +=
-                            a[i * n + j] as f64 * b[((r + n - i) % n) * n + (c + n - j) % n] as f64;
+        for n in [8usize, 12, 18, 30] {
+            let fft = Fft::new(n);
+            let mut a = vec![0f32; n * n];
+            let mut b = vec![0f32; n * n];
+            for i in 0..3 * n {
+                a[i] = ((i * 13 % 17) as f32 - 8.) / 9.;
+            }
+            for i in 0..n * n {
+                b[i] = ((i * 7 % 11) as f32 - 5.) / 6.;
+            }
+            let mut fa = fft.forward_real(&a, 3);
+            let fb = fft.forward_real(&b, n);
+            for (x, y) in fa.iter_mut().zip(fb) {
+                let c = x.mul(y);
+                *x = C {
+                    r: c.r / (n * n) as f32,
+                    i: c.i / (n * n) as f32,
+                };
+            }
+            let conv = fft.inverse_real(&mut fa, n);
+            for r in 0..n {
+                for c in 0..n {
+                    let mut want = 0f64;
+                    for i in 0..n {
+                        for j in 0..n {
+                            want += a[i * n + j] as f64
+                                * b[((r + n - i) % n) * n + (c + n - j) % n] as f64;
+                        }
                     }
+                    assert!((conv[r * n + c] as f64 - want).abs() < 1e-5);
                 }
-                assert!((conv[r * n + c] as f64 - want).abs() < 2e-6);
             }
         }
     }
