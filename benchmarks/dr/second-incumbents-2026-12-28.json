@@ -1,0 +1,261 @@
+{
+  "fixture_commit": "040d18a4700cd9721ba197957a3938ef74f7da25",
+  "runner_commit": "5b9e0c9a45ef91d9734d1a3c11871e9621b67a56",
+  "scorer": "a3932c8a2bf027fe59f86854c778eb18a669ea01803067ae9d86923d68768a83",
+  "protocol": "logical CPU2, one worker, six fits, native and SciPy score-only CPU3; all 48 runs exact within arm",
+  "unavailable": {
+    "openTSNE1.0.2": "official metadata acquired cp312 wheel SHA37f24d7d139bd466f00ae765120c3a8049ceddc1282e63d75e3406c3ac3b3783 size3163997 bytes; single download timed out after 5s connect, no installation",
+    "UMAP": "prior acquisition stalled, no cached packages, no repeat",
+    "NCVis+": "no installed exact package or cached Cython dependencies; not substituted"
+  },
+  "arms": [
+    {
+      "dataset": "wine178",
+      "method": "pca",
+      "process_wall_s": 1.607370119000052,
+      "exit_code": 0,
+      "hashes": {
+        "x.f32": "ce0901cfb25fa1ab7791a47632b40d367d82a8a9918f2d45f2eb70a4a22f6856",
+        "initial.f32": "6c7cd5408f8760afe97f01401c08f7567f6902f70f8ad98b6044892cef2bff02"
+      },
+      "first_fit_ms": 1.681836999978259,
+      "warm_fit_ms": [
+        0.5937150001500413,
+        0.2856860000974848,
+        0.3887699999722827,
+        0.3168220000588917,
+        0.1874899999165791
+      ],
+      "warm_median_ms": 0.3168220000588917,
+      "output_hashes": [
+        "71b5ea938bf72b1d85a55e3cbb6c1fbf2954378d9fb172a5750c47f94d990012",
+        "71b5ea938bf72b1d85a55e3cbb6c1fbf2954378d9fb172a5750c47f94d990012",
+        "71b5ea938bf72b1d85a55e3cbb6c1fbf2954378d9fb172a5750c47f94d990012",
+        "71b5ea938bf72b1d85a55e3cbb6c1fbf2954378d9fb172a5750c47f94d990012",
+        "71b5ea938bf72b1d85a55e3cbb6c1fbf2954378d9fb172a5750c47f94d990012",
+        "71b5ea938bf72b1d85a55e3cbb6c1fbf2954378d9fb172a5750c47f94d990012"
+      ],
+      "process_peak_rss_kib": 145056,
+      "score_tsv": "rows\tk\tknn_recall\tlcmc\ttrust\tcont\tspearman\tcentroid_spearman\tdemap\tdemap_pairs\n178\t10\t0.36966292134831463\t0.3131657462070717\t0.8877199654278306\t0.9408988764044943\t0.8235171716575921\t1\t0.8724812404629776\t31506\n",
+      "oracle": "runs/wine178/pca/pca.tsv independent max_abs 2.220446049250313e-16 per_component [0.0, 0.0, 0.0, 1.1102230246251565e-16, 2.220446049250313e-16, 0.0, 2.220446049250313e-16]\n",
+      "sha256_score_tsv": "b29d1ba8778edc8bdf75de915d09dd843dab91ffb18191220354cdb5a7e12730"
+    },
+    {
+      "dataset": "wine178",
+      "method": "tsne-default",
+      "process_wall_s": 3.087786567999956,
+      "exit_code": 0,
+      "hashes": {
+        "x.f32": "ce0901cfb25fa1ab7791a47632b40d367d82a8a9918f2d45f2eb70a4a22f6856",
+        "initial.f32": "6c7cd5408f8760afe97f01401c08f7567f6902f70f8ad98b6044892cef2bff02"
+      },
+      "first_fit_ms": 318.01679400018656,
+      "warm_fit_ms": [
+        313.67064899995967,
+        281.52579800007516,
+        297.36304099992594,
+        311.14473899992845,
+        311.8675460000304
+      ],
+      "warm_median_ms": 311.14473899992845,
+      "output_hashes": [
+        "47839f0e96c377e8f424479086ec0baa0331b7e8e4986c5617224c01a0543185",
+        "47839f0e96c377e8f424479086ec0baa0331b7e8e4986c5617224c01a0543185",
+        "47839f0e96c377e8f424479086ec0baa0331b7e8e4986c5617224c01a0543185",
+        "47839f0e96c377e8f424479086ec0baa0331b7e8e4986c5617224c01a0543185",
+        "47839f0e96c377e8f424479086ec0baa0331b7e8e4986c5617224c01a0543185",
+        "47839f0e96c377e8f424479086ec0baa0331b7e8e4986c5617224c01a0543185"
+      ],
+      "process_peak_rss_kib": 149408,
+      "score_tsv": "rows\tk\tknn_recall\tlcmc\ttrust\tcont\tspearman\tcentroid_spearman\tdemap\tdemap_pairs\n178\t10\t0.6067415730337079\t0.5502443978924649\t0.9532031114952463\t0.9530060501296457\t0.7818935300455768\t1\t0.9095986605982275\t31506\n",
+      "oracle": "runs/wine178/tsne-default/tsne-default.tsv independent max_abs 2.220446049250313e-16 per_component [0.0, 0.0, 0.0, 0.0, 2.220446049250313e-16, 0.0, 0.0]\n",
+      "sha256_score_tsv": "e3601afb08ac8b43a79b940981af27b7f802aa89eaec44a21d30eb4288c9c645"
+    },
+    {
+      "dataset": "wine178",
+      "method": "tsne-shared",
+      "process_wall_s": 2.044907129999956,
+      "exit_code": 0,
+      "hashes": {
+        "x.f32": "ce0901cfb25fa1ab7791a47632b40d367d82a8a9918f2d45f2eb70a4a22f6856",
+        "initial.f32": "6c7cd5408f8760afe97f01401c08f7567f6902f70f8ad98b6044892cef2bff02"
+      },
+      "first_fit_ms": 137.20313600015288,
+      "warm_fit_ms": [
+        132.1390099999462,
+        134.01152100004765,
+        155.70923899986155,
+        141.73468300009517,
+        125.14007000004312
+      ],
+      "warm_median_ms": 134.01152100004765,
+      "output_hashes": [
+        "9ebd30a5988d774bbf320860f8093caee549fb011ff1b4905247154c6753f4ec",
+        "9ebd30a5988d774bbf320860f8093caee549fb011ff1b4905247154c6753f4ec",
+        "9ebd30a5988d774bbf320860f8093caee549fb011ff1b4905247154c6753f4ec",
+        "9ebd30a5988d774bbf320860f8093caee549fb011ff1b4905247154c6753f4ec",
+        "9ebd30a5988d774bbf320860f8093caee549fb011ff1b4905247154c6753f4ec",
+        "9ebd30a5988d774bbf320860f8093caee549fb011ff1b4905247154c6753f4ec"
+      ],
+      "process_peak_rss_kib": 148380,
+      "score_tsv": "rows\tk\tknn_recall\tlcmc\ttrust\tcont\tspearman\tcentroid_spearman\tdemap\tdemap_pairs\n178\t10\t0.5814606741573034\t0.5249634990160604\t0.9474330164217805\t0.9356231633535004\t0.7371226401626599\t1\t0.8701053109270837\t31506\n",
+      "oracle": "runs/wine178/tsne-shared/tsne-shared.tsv independent max_abs 2.220446049250313e-16 per_component [0.0, 0.0, 0.0, 0.0, 1.1102230246251565e-16, 0.0, 2.220446049250313e-16]\n",
+      "sha256_score_tsv": "e1a66552c41150821683e8923a7ffb5949f57cceaa9a4a9bc9258a50fe25225c"
+    },
+    {
+      "dataset": "wine178",
+      "method": "anchor",
+      "process_wall_s": 0.5026313219998428,
+      "exit_code": 0,
+      "hashes": {
+        "x.f32": "ce0901cfb25fa1ab7791a47632b40d367d82a8a9918f2d45f2eb70a4a22f6856",
+        "initial.f32": "6c7cd5408f8760afe97f01401c08f7567f6902f70f8ad98b6044892cef2bff02"
+      },
+      "first_fit_ms": 208.04385199994613,
+      "warm_fit_ms": [
+        31.20251600012125,
+        29.983072000050015,
+        29.97633300014968,
+        26.53753799995684,
+        26.70453800010364
+      ],
+      "warm_median_ms": 29.97633300014968,
+      "output_hashes": [
+        "864d60bd4ea464ff771731a66b591efb4eec3f2fd94df7800c08ec430aaf585f",
+        "864d60bd4ea464ff771731a66b591efb4eec3f2fd94df7800c08ec430aaf585f",
+        "864d60bd4ea464ff771731a66b591efb4eec3f2fd94df7800c08ec430aaf585f",
+        "864d60bd4ea464ff771731a66b591efb4eec3f2fd94df7800c08ec430aaf585f",
+        "864d60bd4ea464ff771731a66b591efb4eec3f2fd94df7800c08ec430aaf585f",
+        "864d60bd4ea464ff771731a66b591efb4eec3f2fd94df7800c08ec430aaf585f"
+      ],
+      "process_peak_rss_kib": 70436,
+      "score_tsv": "rows\tk\tknn_recall\tlcmc\ttrust\tcont\tspearman\tcentroid_spearman\tdemap\tdemap_pairs\n178\t10\t0.5797752808988764\t0.5232781057576334\t0.9444390665514261\t0.9451685393258427\t0.8478548627998942\t1\t0.9087025630247466\t31506\n",
+      "oracle": "runs/wine178/anchor/anchor.tsv independent max_abs 2.220446049250313e-16 per_component [0.0, 0.0, 0.0, 0.0, 2.220446049250313e-16, 0.0, 2.220446049250313e-16]\n",
+      "sha256_score_tsv": "fe9367c0c277a315cd9bf24b07f50ad00cebf8a3286677ae80ab209b90744947"
+    },
+    {
+      "dataset": "hierarchy512",
+      "method": "pca",
+      "process_wall_s": 1.2000989709999885,
+      "exit_code": 0,
+      "hashes": {
+        "x.f32": "3a4c74277d4fd0f0a979fa972a98454a85bb00bf3e7b6dd76467c05289988cb7",
+        "initial.f32": "97c5da216e5e19d854ef9effa92f33b3d234f448fe4dff60635d0918eca3e41c"
+      },
+      "first_fit_ms": 1.931720999891695,
+      "warm_fit_ms": [
+        1.0002420001455903,
+        0.8242999999765743,
+        0.7038699998247466,
+        0.7152759999371483,
+        0.6979910001518874
+      ],
+      "warm_median_ms": 0.7152759999371483,
+      "output_hashes": [
+        "fd9b6e0ff6250310255c3a85d4374f60280838ff977c66f03363260c7511e82d",
+        "fd9b6e0ff6250310255c3a85d4374f60280838ff977c66f03363260c7511e82d",
+        "fd9b6e0ff6250310255c3a85d4374f60280838ff977c66f03363260c7511e82d",
+        "fd9b6e0ff6250310255c3a85d4374f60280838ff977c66f03363260c7511e82d",
+        "fd9b6e0ff6250310255c3a85d4374f60280838ff977c66f03363260c7511e82d",
+        "fd9b6e0ff6250310255c3a85d4374f60280838ff977c66f03363260c7511e82d"
+      ],
+      "process_peak_rss_kib": 145660,
+      "score_tsv": "rows\tk\tknn_recall\tlcmc\ttrust\tcont\tspearman\tcentroid_spearman\tdemap\tdemap_pairs\n512\t10\t0.3890625\t0.36949302837573383\t0.9736011455186304\t0.9830052555387714\t0.765308165582885\t0.7173059745152038\t0.29165544210192434\t9490\n",
+      "oracle": "runs/hierarchy512/pca/pca.tsv independent max_abs 1.1102230246251565e-16 per_component [0.0, 0.0, 0.0, 0.0, 1.1102230246251565e-16, 0.0, 0.0]\n",
+      "sha256_score_tsv": "2330919fb1921c40a8dfb474d09128a9ba406f6e13063f398e5c25e6ee294053"
+    },
+    {
+      "dataset": "hierarchy512",
+      "method": "tsne-default",
+      "process_wall_s": 7.418797981000125,
+      "exit_code": 0,
+      "hashes": {
+        "x.f32": "3a4c74277d4fd0f0a979fa972a98454a85bb00bf3e7b6dd76467c05289988cb7",
+        "initial.f32": "97c5da216e5e19d854ef9effa92f33b3d234f448fe4dff60635d0918eca3e41c"
+      },
+      "first_fit_ms": 1009.4973019999998,
+      "warm_fit_ms": [
+        940.6678310001553,
+        942.188994000162,
+        1113.4081309999146,
+        1004.7585140000592,
+        1085.9169300001668
+      ],
+      "warm_median_ms": 1004.7585140000592,
+      "output_hashes": [
+        "6709492336187fdfd280b5a7c94a8ffc664660b0f0ae70ca2f3beb4de5c98d27",
+        "6709492336187fdfd280b5a7c94a8ffc664660b0f0ae70ca2f3beb4de5c98d27",
+        "6709492336187fdfd280b5a7c94a8ffc664660b0f0ae70ca2f3beb4de5c98d27",
+        "6709492336187fdfd280b5a7c94a8ffc664660b0f0ae70ca2f3beb4de5c98d27",
+        "6709492336187fdfd280b5a7c94a8ffc664660b0f0ae70ca2f3beb4de5c98d27",
+        "6709492336187fdfd280b5a7c94a8ffc664660b0f0ae70ca2f3beb4de5c98d27"
+      ],
+      "process_peak_rss_kib": 151800,
+      "score_tsv": "rows\tk\tknn_recall\tlcmc\ttrust\tcont\tspearman\tcentroid_spearman\tdemap\tdemap_pairs\n512\t10\t0.6283203125\t0.6087508408757338\t0.9951224981117824\t0.9954926674219536\t0.6260825495072246\t0.6326502190322627\t0.6735354280162901\t9490\n",
+      "oracle": "runs/hierarchy512/tsne-default/tsne-default.tsv independent max_abs 1.1102230246251565e-16 per_component [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.1102230246251565e-16]\n",
+      "sha256_score_tsv": "a4d985edfdbb3ac391d0c4d77be84ff39e954b5a8a6a5df1984b7ea61c9f2fff"
+    },
+    {
+      "dataset": "hierarchy512",
+      "method": "tsne-shared",
+      "process_wall_s": 3.6265427679998083,
+      "exit_code": 0,
+      "hashes": {
+        "x.f32": "3a4c74277d4fd0f0a979fa972a98454a85bb00bf3e7b6dd76467c05289988cb7",
+        "initial.f32": "97c5da216e5e19d854ef9effa92f33b3d234f448fe4dff60635d0918eca3e41c"
+      },
+      "first_fit_ms": 411.8493519999902,
+      "warm_fit_ms": [
+        407.2733830000743,
+        419.9084889999085,
+        402.16303300007894,
+        381.70203200002106,
+        392.4356769998667
+      ],
+      "warm_median_ms": 402.16303300007894,
+      "output_hashes": [
+        "9a7a7e8473b14df6e001effe494cffc4b992504e4eb2183bd3dd925d15ef341d",
+        "9a7a7e8473b14df6e001effe494cffc4b992504e4eb2183bd3dd925d15ef341d",
+        "9a7a7e8473b14df6e001effe494cffc4b992504e4eb2183bd3dd925d15ef341d",
+        "9a7a7e8473b14df6e001effe494cffc4b992504e4eb2183bd3dd925d15ef341d",
+        "9a7a7e8473b14df6e001effe494cffc4b992504e4eb2183bd3dd925d15ef341d",
+        "9a7a7e8473b14df6e001effe494cffc4b992504e4eb2183bd3dd925d15ef341d"
+      ],
+      "process_peak_rss_kib": 149504,
+      "score_tsv": "rows\tk\tknn_recall\tlcmc\ttrust\tcont\tspearman\tcentroid_spearman\tdemap\tdemap_pairs\n512\t10\t0.63125\t0.6116805283757338\t0.9942543114300101\t0.9943333805387714\t0.11255021714686828\t0.06501048786404304\t0.7447462209487425\t9490\n",
+      "oracle": "runs/hierarchy512/tsne-shared/tsne-shared.tsv independent max_abs 1.1102230246251565e-16 per_component [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.1102230246251565e-16]\n",
+      "sha256_score_tsv": "82e1cac01139366d5f0ffacedc252ff09aac888f179eee5e1e31b54b0e012f7a"
+    },
+    {
+      "dataset": "hierarchy512",
+      "method": "anchor",
+      "process_wall_s": 1.1024564900001224,
+      "exit_code": 0,
+      "hashes": {
+        "x.f32": "3a4c74277d4fd0f0a979fa972a98454a85bb00bf3e7b6dd76467c05289988cb7",
+        "initial.f32": "97c5da216e5e19d854ef9effa92f33b3d234f448fe4dff60635d0918eca3e41c"
+      },
+      "first_fit_ms": 319.9370550000822,
+      "warm_fit_ms": [
+        171.07554199992592,
+        107.41176900000937,
+        116.02502200003073,
+        101.61727800004883,
+        101.61444400000619
+      ],
+      "warm_median_ms": 107.41176900000937,
+      "output_hashes": [
+        "f260e537e61fd311260d735f6777daeed64ffff83c7b13b0a5558e2c7388d7b6",
+        "f260e537e61fd311260d735f6777daeed64ffff83c7b13b0a5558e2c7388d7b6",
+        "f260e537e61fd311260d735f6777daeed64ffff83c7b13b0a5558e2c7388d7b6",
+        "f260e537e61fd311260d735f6777daeed64ffff83c7b13b0a5558e2c7388d7b6",
+        "f260e537e61fd311260d735f6777daeed64ffff83c7b13b0a5558e2c7388d7b6",
+        "f260e537e61fd311260d735f6777daeed64ffff83c7b13b0a5558e2c7388d7b6"
+      ],
+      "process_peak_rss_kib": 73304,
+      "score_tsv": "rows\tk\tknn_recall\tlcmc\ttrust\tcont\tspearman\tcentroid_spearman\tdemap\tdemap_pairs\n512\t10\t0.6609375\t0.6413680283757338\t0.9952294971047332\t0.9956087141238671\t0.9097629455770964\t0.8516014326279591\t0.770984213781562\t9490\n",
+      "oracle": "runs/hierarchy512/anchor/anchor.tsv independent max_abs 2.220446049250313e-16 per_component [0.0, 0.0, 0.0, 0.0, 2.220446049250313e-16, 1.1102230246251565e-16, 0.0]\n",
+      "sha256_score_tsv": "feb1894b79e281efecb27977291521baed3514c85f56f4212de4b3763e338215"
+    }
+  ]
+}
