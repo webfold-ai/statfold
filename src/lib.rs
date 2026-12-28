@@ -12,6 +12,7 @@
 //! Zero dependencies, no `unsafe`.
 #![forbid(unsafe_code)]
 
+pub mod anchormap;
 pub mod concentration;
 pub mod gram;
 pub mod infer;
