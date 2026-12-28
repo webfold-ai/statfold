@@ -253,26 +253,47 @@ fn delta(a: [f32; 2], b: [f32; 2]) -> [f32; 2] {
 }
 /// Upstream scalar Student-t attraction (alpha 1 is Cauchy).
 pub fn attraction(y: &[[f32; 2]], p: &Csr, alpha: f32) -> Result<Vec<[f32; 2]>, Error> {
-    if y.is_empty() || y.len() > MAX_N || !points(y) || !p.valid(y.len()) {
-        return Err(Error::Shape);
-    }
-    if !alpha.is_finite() || alpha <= 0. {
-        return Err(Error::Parameter);
-    }
-    let inv = 1. / alpha;
-    let mut f = vec![[0.; 2]; y.len()];
-    for i in 0..y.len() {
-        for e in p.rowptr[i]..p.rowptr[i + 1] {
-            let [dx, dy] = delta(y[i], y[p.col[e]]);
-            let w = p.val[e] / (1. + (dx * dx + dy * dy) * inv);
-            f[i][0] += w * dx;
-            f[i][1] += w * dy;
+    AdmittedCsr::new(p, y.len())?.forces(y, alpha)
+}
+
+/// The fit borrows one immutable, validated CSR. Re-admitting its sorted
+/// column identities/weights on every optimizer step is unnecessary.
+/// The borrow prevents mutation after admission; each call still checks
+/// changing coordinates, exact row count, alpha, and finite output.
+struct AdmittedCsr<'a> {
+    graph: &'a Csr,
+    n: usize,
+}
+impl<'a> AdmittedCsr<'a> {
+    fn new(graph: &'a Csr, n: usize) -> Result<Self, Error> {
+        if n == 0 || n > MAX_N || !graph.valid(n) {
+            return Err(Error::Shape);
         }
+        Ok(Self { graph, n })
     }
-    if !points(&f) {
-        return Err(Error::NonFinite);
+    fn forces(&self, y: &[[f32; 2]], alpha: f32) -> Result<Vec<[f32; 2]>, Error> {
+        if y.len() != self.n || !points(y) {
+            return Err(Error::Shape);
+        }
+        if !alpha.is_finite() || alpha <= 0. {
+            return Err(Error::Parameter);
+        }
+        let p = self.graph;
+        let inv = 1. / alpha;
+        let mut f = vec![[0.; 2]; y.len()];
+        for i in 0..y.len() {
+            for e in p.rowptr[i]..p.rowptr[i + 1] {
+                let [dx, dy] = delta(y[i], y[p.col[e]]);
+                let w = p.val[e] / (1. + (dx * dx + dy * dy) * inv);
+                f[i][0] += w * dx;
+                f[i][1] += w * dy;
+            }
+        }
+        if !points(&f) {
+            return Err(Error::NonFinite);
+        }
+        Ok(f)
     }
-    Ok(f)
 }
 /// Exact-pair CPU repulsion, not the FFT/near-far approximation. Same row
 /// accumulation and no-self denominator as upstream repulsion2_exact.
@@ -682,6 +703,8 @@ pub fn fit_with_initial(
         }));
     }
     let graph = symmetric_blend(&indices, &weights, n, p.aff_top, p.aff_geo)?.normalized()?;
+    // The graph is immutable for all optimizer steps; admit normalized CSR once.
+    let admitted_graph = AdmittedCsr::new(&graph, n)?;
     let mut y = initial.to_vec();
     let mut upd = vec![[0.; 2]; n];
     let mut gains = vec![[1.; 2]; n];
@@ -717,7 +740,7 @@ pub fn fit_with_initial(
                     .clamp(0., 1.)
         };
         let lr = (n as f32 / exag.max(if early { 1. } else { p.lr_div })).max(50.);
-        let a = attraction(&y, &graph, 1.)?;
+        let a = admitted_graph.forces(&y, 1.)?;
         let (r, _) = repulsion_exact(&y, 1.)?;
         let f = it as f64 / (total - 1).max(1) as f64;
         let ramp = if full <= start {
@@ -762,6 +785,63 @@ pub fn fit_with_initial(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn admitted_csr_preserves_attraction_bits_and_validates_changing_points() {
+        let graph = symmetric_blend(&[1, 2, 0, 2, 0, 1], &[1., 2., 3., 4., 5., 6.], 3, 2, 0.5)
+            .unwrap()
+            .normalized()
+            .unwrap();
+        let admitted = AdmittedCsr::new(&graph, 3).unwrap();
+        let mut rng = SplitMix64::new(123);
+        for _ in 0..64 {
+            let y: Vec<[f32; 2]> = (0..3)
+                .map(|_| [rng.unit() as f32, -(rng.unit() as f32)])
+                .collect();
+            for alpha in [0.1, 1., 3.25] {
+                // Frozen original scalar row accumulation, not the admitted helper.
+                let inv = 1. / alpha;
+                let mut expected = vec![[0f32; 2]; 3];
+                for i in 0..3 {
+                    for e in graph.rowptr[i]..graph.rowptr[i + 1] {
+                        let [dx, dy] = delta(y[i], y[graph.col[e]]);
+                        let w = graph.val[e] / (1. + (dx * dx + dy * dy) * inv);
+                        expected[i][0] += w * dx;
+                        expected[i][1] += w * dy;
+                    }
+                }
+                let actual = admitted.forces(&y, alpha).unwrap();
+                assert_eq!(
+                    expected
+                        .iter()
+                        .flatten()
+                        .map(|v| v.to_bits())
+                        .collect::<Vec<_>>(),
+                    actual
+                        .iter()
+                        .flatten()
+                        .map(|v| v.to_bits())
+                        .collect::<Vec<_>>()
+                );
+            }
+        }
+        assert_eq!(admitted.forces(&[[0.; 2]; 2], 1.), Err(Error::Shape));
+        assert_eq!(
+            admitted.forces(&[[f32::NAN, 0.], [0.; 2], [0.; 2]], 1.),
+            Err(Error::Shape)
+        );
+        assert_eq!(
+            admitted.forces(&[[0.; 2]; 3], f32::NAN),
+            Err(Error::Parameter)
+        );
+        let bad = Csr {
+            rowptr: vec![0, 2, 1, 1],
+            col: vec![1],
+            val: vec![1.],
+        };
+        assert!(AdmittedCsr::new(&bad, 3).is_err());
+        assert_eq!(attraction(&[[0.; 2]; 3], &bad, 1.), Err(Error::Shape));
+    }
+
     // Frozen prior row-major scalar implementation. Keep as an independent
     // exact oracle; it deliberately does not share the pair traversal.
     fn scalar_repulsion_oracle(y: &[[f32; 2]], alpha: f32) -> Result<(Vec<[f32; 2]>, f64), Error> {
