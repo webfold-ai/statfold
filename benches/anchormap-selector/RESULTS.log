@@ -1,0 +1,37 @@
+CASE 128 1 normal 9 2 20000
+step_ms=0.035062 z=92.388220861554 mode=Exact
+step_ms=0.015382 z=92.388220861554 mode=Exact
+step_ms=0.015383 z=92.388220861554 mode=Exact
+step_ms=0.016574 z=92.388220861554 mode=Exact
+step_ms=0.016725 z=92.388220861554 mode=Exact
+step_ms=0.014912 z=92.388220861554 mode=Exact
+step_ms=0.015593 z=92.388220861554 mode=Exact
+step_ms=0.015022 z=92.388220861554 mode=Exact
+step_ms=0.022344 z=92.388220861554 mode=Exact
+{"mode": [[0, 0, 0, 7], [0, 0, 0, 6], [0, 0, 0, 5], [0, 0, 0, 4], [0, 0, 0, 3], [0, 0, 0, 2], [0, 0, 0, 1], [0, 0, 0, 0], [0, 0, 0, 7]], "cpp_step_ms": [0.04053, 0.019509, 0.019078, 0.019068, 0.018999, 0.019008, 0.018958, 0.018978, 0.022173], "relative_z": 0.0, "max_abs_force": 0.0, "relative_rms": 0.0}
+CASE 2048 1 normal 9 2 20000
+step_ms=2.671562 z=25598.881448487638 mode=Grid { size: 90, split: false, outliers: 0 }
+step_ms=1.266002 z=25598.881448487638 mode=Grid { size: 90, split: false, outliers: 0 }
+step_ms=1.179844 z=25598.881448487638 mode=Grid { size: 90, split: false, outliers: 0 }
+step_ms=1.395745 z=25598.881448487638 mode=Grid { size: 90, split: false, outliers: 0 }
+step_ms=1.159173 z=25598.881448487638 mode=Grid { size: 90, split: false, outliers: 0 }
+step_ms=1.309387 z=25598.881448487638 mode=Grid { size: 90, split: false, outliers: 0 }
+step_ms=1.375916 z=25598.881448487638 mode=Grid { size: 90, split: false, outliers: 0 }
+step_ms=1.380062 z=25598.881448487638 mode=Grid { size: 90, split: false, outliers: 0 }
+step_ms=1.234375 z=25598.881448487638 mode=Grid { size: 90, split: false, outliers: 0 }
+{"mode": [[90, 0, 0, 7], [90, 0, 0, 6], [90, 0, 0, 5], [90, 0, 0, 4], [90, 0, 0, 3], [90, 0, 0, 2], [90, 0, 0, 1], [90, 0, 0, 0], [90, 0, 0, 7]], "cpp_step_ms": [0.461186, 0.252956, 0.217524, 0.211905, 0.213638, 0.209832, 0.223672, 0.282661, 0.22207], "relative_z": 8.504818314610326e-09, "max_abs_force": 2.3865140974521637e-09, "relative_rms": 1.1958371073104796e-05}
+CASE 2048 1 normal 3 -2 20000
+step_ms=2.739794 z=25242.965785600594 mode=Grid { size: 72, split: true, outliers: 0 }
+step_ms=2.176726 z=25242.965785600594 mode=Grid { size: 72, split: true, outliers: 0 }
+step_ms=2.095105 z=25242.965785600594 mode=Grid { size: 72, split: true, outliers: 0 }
+{"mode": [[72, 1, 0, 0], [72, 1, 0, 0], [72, 1, 0, 0]], "cpp_step_ms": [2.02399, 4.463912, 2.245659], "relative_z": 1.7315906020075185e-08, "max_abs_force": 5.4569682106375694e-11, "relative_rms": 5.122270004405553e-07}
+CASE 2048 1 outliers 3 -2 20000
+step_ms=7.653410 z=25136.918651873486 mode=Grid { size: 120, split: true, outliers: 6 }
+step_ms=3.452944 z=25136.918651873486 mode=Grid { size: 120, split: true, outliers: 6 }
+step_ms=3.637509 z=25136.918651873486 mode=Grid { size: 120, split: true, outliers: 6 }
+{"mode": [[120, 1, 6, 0], [120, 1, 6, 0], [120, 1, 6, 0]], "cpp_step_ms": [2.409242, 1.837973, 2.076468], "relative_z": 2.467876126950432e-08, "max_abs_force": 4.3655745685100555e-11, "relative_rms": 4.433710616087616e-07}
+CASE 8192 4 normal 3 2 20000
+step_ms=11.498677 z=38347.697030502175 mode=Grid { size: 256, split: true, outliers: 0 }
+step_ms=10.069287 z=38347.697030502175 mode=Grid { size: 256, split: true, outliers: 0 }
+step_ms=6.451582 z=38347.697030502175 mode=Grid { size: 256, split: true, outliers: 0 }
+{"mode": [[256, 1, 0, 0], [256, 1, 0, 0], [256, 1, 0, 0]], "cpp_step_ms": [10.276159, 4.960957, 4.011845], "relative_z": 2.1341423478058975e-08, "max_abs_force": 3.9108272176235914e-11, "relative_rms": 1.1979452641758054e-06}

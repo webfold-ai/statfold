@@ -579,12 +579,40 @@ mod tests {
 /// micro-centres, native SplitMix64 for setup draws rather than NumPy PCG64,
 /// exact repulsion, one-off source teleport, no rigid/snap, no final overlapping-window polish.
 /// This is NOT equivalent to the complete default AnchorMap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RepulsionReceipt {
+    pub exact_steps: usize,
+    pub grid_steps: usize,
+    pub split_steps: usize,
+    pub outlier_steps: usize,
+    pub max_grid: usize,
+}
 pub fn fit_ranked_small(
     x: &[f32],
     n: usize,
     d: usize,
     p: &super::SmallParams,
 ) -> Result<Vec<[f32; 2]>, Error> {
+    fit_ranked_impl(x, n, d, p, false).map(|v| v.0)
+}
+/// Explicit source CPU geometry selector, retaining a per-fit cache and
+/// repulsion mode receipt. Unsupported bounded geometry returns Error;
+/// it never silently falls back to a different approximate kernel.
+pub fn fit_ranked_selected(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    p: &super::SmallParams,
+) -> Result<(Vec<[f32; 2]>, RepulsionReceipt), Error> {
+    fit_ranked_impl(x, n, d, p, true)
+}
+fn fit_ranked_impl(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    p: &super::SmallParams,
+    selected: bool,
+) -> Result<(Vec<[f32; 2]>, RepulsionReceipt), Error> {
     use super::init::{centre_initial, classical_mds, emeans, emeans_repeated, weighted_smacof};
     use super::{build_affinity, repulsion_exact, step, AdmittedCsr, SmallParams};
     use crate::rng::SplitMix64;
@@ -778,6 +806,13 @@ pub fn fit_ranked_small(
     let mut bank = None;
     let mut sample = None;
     let mut calls = 0usize;
+    use super::fft_grid::selector::{Mode, Selector, SelectorParams};
+    let mut selector = if selected {
+        Some(Selector::new(SelectorParams::default())?)
+    } else {
+        None
+    };
+    let mut receipt = RepulsionReceipt::default();
     let (mut upd, mut gains) = (vec![[0.; 2]; n], vec![[1.; 2]; n]);
     let total = q.early_iters + q.main_iters;
     let start = ((q.early_iters as f64 / total as f64 - 0.001).max(0.) * 1e4).round() / 1e4;
@@ -810,7 +845,29 @@ pub fn fit_ranked_small(
         };
         let lr = (n as f32 / exag.max(if early { 1. } else { 2. })).max(50.);
         let a = admitted_graph.forces(&y, 1.)?;
-        let (r, _) = repulsion_exact(&y, 1.)?;
+        let r = if let Some(ref mut sel) = selector {
+            if it == ((0.9 * total as f64) as usize) {
+                sel.set_cell(0.75)?;
+            }
+            let (r, _, mode) = sel.repulsion(&y)?;
+            match mode {
+                Mode::Exact => receipt.exact_steps += 1,
+                Mode::Grid {
+                    size,
+                    split,
+                    outliers,
+                } => {
+                    receipt.grid_steps += 1;
+                    receipt.split_steps += usize::from(split);
+                    receipt.outlier_steps += usize::from(outliers > 0);
+                    receipt.max_grid = receipt.max_grid.max(size);
+                }
+            }
+            r
+        } else {
+            receipt.exact_steps += 1;
+            repulsion_exact(&y, 1.)?.0
+        };
         let f = it as f64 / (total - 1).max(1) as f64;
         let ramp = if full <= start {
             0.
@@ -874,7 +931,7 @@ pub fn fit_ranked_small(
     for (i, &j) in perm.iter().enumerate() {
         out[j] = y[i];
     }
-    Ok(out)
+    Ok((out, receipt))
 }
 #[cfg(test)]
 mod ranked_tests {
@@ -1058,5 +1115,36 @@ mod teleport_tests {
             0
         );
         assert_eq!(u, [[1., 1.]; 4]);
+    }
+}
+#[cfg(test)]
+mod selector_mount_tests {
+    use super::*;
+    #[test]
+    fn small_selector_exact_and_receipts_match_full_path() {
+        let (n, d) = (32usize, 4usize);
+        let x: Vec<f32> = (0..n)
+            .flat_map(|i| {
+                (0..d).map(move |j| (((i * 31 + j * 19 + i * j * 3) % 79) as f32 - 39.) / 31.)
+            })
+            .collect();
+        let p = super::super::SmallParams {
+            neighbors: 12,
+            local_neighbors: 6,
+            perplexity: 3.,
+            aff_top: 8,
+            landmarks: 8,
+            early_iters: 3,
+            main_iters: 10,
+            ..Default::default()
+        };
+        let a = fit_ranked_small(&x, n, d, &p).unwrap();
+        let (b, receipt) = fit_ranked_selected(&x, n, d, &p).unwrap();
+        assert_eq!(a, b);
+        assert_eq!(receipt.exact_steps, 13);
+        assert_eq!(receipt.grid_steps, 0);
+        let (c, receipt2) = fit_ranked_selected(&x, n, d, &p).unwrap();
+        assert_eq!(b, c);
+        assert_eq!(receipt, receipt2);
     }
 }

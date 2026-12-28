@@ -462,6 +462,18 @@ pub fn fit_ranked_polished(
     let y = super::global::fit_ranked_small(x, n, d, fit)?;
     polish(x, n, d, &y, p)
 }
+/// Explicit source-selected ranked+polish fit. Mode receipt kept across the
+/// optimizer; exact legacy variant remains separately callable.
+pub fn fit_ranked_polished_selected(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    fit: &super::SmallParams,
+    p: PolishParams,
+) -> Result<(Vec<[f32; 2]>, super::global::RepulsionReceipt), Error> {
+    let (y, receipt) = super::global::fit_ranked_selected(x, n, d, fit)?;
+    Ok((polish(x, n, d, &y, p)?, receipt))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
