@@ -1,0 +1,190 @@
+{
+  "native_source": "eb6a5acd35c43e5388e50697e7a1022265a7207a",
+  "native_binary_sha256": "f865d49811d89ece9d67a6b80c31754d75db0476d189990130a74d0247d5fe20",
+  "scorer_sha256": "a3932c8a2bf027fe59f86854c778eb18a669ea01803067ae9d86923d68768a83",
+  "incumbent_source": "AnchorMap0.3.0 CPU official wheel, exact prior receipts",
+  "protocol": "all four previously frozen and now exposed cohorts, logical CPU2 one worker fits, score independently logical CPU3; native runner reports six exact output and mode repetitions each, no fitting labels. Scorer verified input/output length/hash/finiteness. No tuning; no fresh generalization claim.",
+  "result": "20 of 27 higher-is-better metric entries improve, 6 lose and 1 ties; recall and LCMC duplicate ranking and are not independent. Native slower all4. Native and Python process RSS boundaries differ; no kernel allocation equivalence.",
+  "limits": "Bounded centre cap/PCA/RNG parity limitations per native source owner. Not exact upstream default, not 180-dataset result, no GPU/multithread result, no UMAP/openTSNE/NCVis+ scores. Native runner mode counts reported by owner, not measured by scorer. Native exact pair on three datasets, grid on digits. No raw embeddings redistributed.",
+  "datasets": [
+    {
+      "dataset": "digits",
+      "native_log": "dataset digits input_sha a627aed550b0b29bf76a981bc1ecbab5ef775aac454c94154f20ec9f61a04c83\nround=0 ms=2404.943211 exact=0 grid=375 split=231 outlier=0 max_grid=144\nround=1 ms=2075.394951 exact=0 grid=375 split=231 outlier=0 max_grid=144\nround=2 ms=2089.533354 exact=0 grid=375 split=231 outlier=0 max_grid=144\nround=3 ms=2071.820024 exact=0 grid=375 split=231 outlier=0 max_grid=144\nround=4 ms=2083.014627 exact=0 grid=375 split=231 outlier=0 max_grid=144\nround=5 ms=2307.344357 exact=0 grid=375 split=231 outlier=0 max_grid=144\nwall_s 13.068366787999821 peak_child_rss_KiB 19076 output_sha aa9d9ee32c4443bbbd8de0506fda51a6e1d55bbc8102daa762391ee176fb5d6f\n",
+      "native_output_scores": {
+        "rows": "1797",
+        "k": "10",
+        "knn_recall": "0.5855870895937674",
+        "lcmc": "0.5800191608632551",
+        "trust": "0.992841032493892",
+        "cont": "0.9825158124425731",
+        "spearman": "0.6422086441752777",
+        "centroid_spearman": "0.8069828722002635",
+        "demap": "0.628582105143688",
+        "demap_pairs": "538800"
+      },
+      "incumbent_output_scores": {
+        "rows": "1797",
+        "k": "10",
+        "knn_recall": "0.5800779076238175",
+        "lcmc": "0.5745099788933052",
+        "trust": "0.992625623739694",
+        "cont": "0.9814132169951135",
+        "spearman": "0.6057122529831068",
+        "centroid_spearman": "0.8137022397891963",
+        "demap": "0.6829397078586433",
+        "demap_pairs": "538800"
+      },
+      "score_delta": {
+        "knn_recall": 0.005509181969949872,
+        "lcmc": 0.005509181969949872,
+        "trust": 0.00021540875419800987,
+        "cont": 0.001102595447459609,
+        "spearman": 0.03649639119217085,
+        "centroid_spearman": -0.0067193675889327675,
+        "demap": -0.05435760271495538
+      },
+      "native_score_sha256": "f61d595717433129b48a0a2e700ee788b53d9803fd10f389f7049584da34bf36",
+      "independent_oracle": "runs/digits/native-selected/native-selected.tsv independent max_abs 4.64361882279718e-12 per_component [0.0, 0.0, 0.0, 0.0, 1.8657297928825756e-12, 1.1102230246251565e-16, 4.64361882279718e-12]\n",
+      "native_warm_median_ms": 2083.014627,
+      "incumbent_warm_median_ms": 473.9414470000156,
+      "warm_native_over_incumbent": 4.3950885498307795,
+      "incumbent_first_fit_ms": 690.0686889999861,
+      "incumbent_process_wall_s": 3.2778393579999374,
+      "incumbent_process_peak_rss_kib": 85920
+    },
+    {
+      "dataset": "scurve256",
+      "native_log": "dataset scurve256 input_sha 5f056c1928bc686b68d2a8d418f600591f2d42777502fe5f7057eefd32511de8\nround=0 ms=95.211536 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=1 ms=89.817396 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=2 ms=91.071936 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=3 ms=93.961965 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=4 ms=93.974033 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=5 ms=96.719446 exact=375 grid=0 split=0 outlier=0 max_grid=0\nwall_s 0.5659750009999698 peak_child_rss_KiB 10752 output_sha 7d65c3ee4a574db30c93d5736b688849d73705f8650cb7ca722f37a3b85163ca\n",
+      "native_output_scores": {
+        "rows": "256",
+        "k": "10",
+        "knn_recall": "0.869921875",
+        "lcmc": "0.8307061887254902",
+        "trust": "0.9972307042619543",
+        "cont": "0.9938783134095635",
+        "spearman": "0.9240461538761254",
+        "centroid_spearman": "null",
+        "demap": "0.9575966311195003",
+        "demap_pairs": "65280"
+      },
+      "incumbent_output_scores": {
+        "rows": "256",
+        "k": "10",
+        "knn_recall": "0.836328125",
+        "lcmc": "0.7971124387254902",
+        "trust": "0.9942340176715176",
+        "cont": "0.9920900467775468",
+        "spearman": "0.9336796404090547",
+        "centroid_spearman": "null",
+        "demap": "0.9241576885532833",
+        "demap_pairs": "65280"
+      },
+      "score_delta": {
+        "knn_recall": 0.03359374999999998,
+        "lcmc": 0.03359374999999998,
+        "trust": 0.0029966865904366147,
+        "cont": 0.0017882666320166996,
+        "spearman": -0.00963348653292928,
+        "demap": 0.033438942566217045
+      },
+      "native_score_sha256": "ce076eddd29339e74f759d5a90d2cdb1737162f74775158ff4b4d074d0e9defb",
+      "independent_oracle": "runs/scurve256/native-selected/native-selected.tsv independent max_abs 2.220446049250313e-16 per_component [0.0, 0.0, 0.0, 0.0, 1.1102230246251565e-16, 2.220446049250313e-16]\n",
+      "native_warm_median_ms": 93.961965,
+      "incumbent_warm_median_ms": 36.09028500000022,
+      "warm_native_over_incumbent": 2.6035251591944877,
+      "incumbent_first_fit_ms": 226.42719799989663,
+      "incumbent_process_wall_s": 0.6543577200000072,
+      "incumbent_process_peak_rss_kib": 72728
+    },
+    {
+      "dataset": "wine178",
+      "native_log": "dataset wine178 input_sha ce0901cfb25fa1ab7791a47632b40d367d82a8a9918f2d45f2eb70a4a22f6856\nround=0 ms=72.851818 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=1 ms=64.311002 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=2 ms=65.419665 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=3 ms=72.593473 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=4 ms=59.319078 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=5 ms=55.649299 exact=375 grid=0 split=0 outlier=0 max_grid=0\nwall_s 0.41614701200023774 peak_child_rss_KiB 10752 output_sha 603f52f49fef98acfc6a94407d84a5ac958980d15915fe36b67d2c41380d6363\n",
+      "native_output_scores": {
+        "rows": "178",
+        "k": "10",
+        "knn_recall": "0.6140449438202247",
+        "lcmc": "0.5575477686789817",
+        "trust": "0.954751944684529",
+        "cont": "0.9539394987035437",
+        "spearman": "0.8429453104991989",
+        "centroid_spearman": "1",
+        "demap": "0.9035148703596307",
+        "demap_pairs": "31506"
+      },
+      "incumbent_output_scores": {
+        "rows": "178",
+        "k": "10",
+        "knn_recall": "0.5797752808988764",
+        "lcmc": "0.5232781057576334",
+        "trust": "0.9444390665514261",
+        "cont": "0.9451685393258427",
+        "spearman": "0.8478548627998942",
+        "centroid_spearman": "1",
+        "demap": "0.9087025630247466",
+        "demap_pairs": "31506"
+      },
+      "score_delta": {
+        "knn_recall": 0.034269662921348254,
+        "lcmc": 0.034269662921348254,
+        "trust": 0.010312878133102887,
+        "cont": 0.008770959377701004,
+        "spearman": -0.004909552300695341,
+        "centroid_spearman": 0.0,
+        "demap": -0.005187692665115873
+      },
+      "native_score_sha256": "3a9788096c5396c7bf27ff729c2e296afc3691ace7ccc18358d350731822d0f0",
+      "independent_oracle": "runs/wine178/native-selected/native-selected.tsv independent max_abs 2.220446049250313e-16 per_component [0.0, 0.0, 0.0, 0.0, 2.220446049250313e-16, 0.0, 1.1102230246251565e-16]\n",
+      "native_warm_median_ms": 64.311002,
+      "incumbent_warm_median_ms": 29.97633300014968,
+      "warm_native_over_incumbent": 2.1453925668519522,
+      "incumbent_first_fit_ms": 208.04385199994613,
+      "incumbent_process_wall_s": 0.5026313219998428,
+      "incumbent_process_peak_rss_kib": 70436
+    },
+    {
+      "dataset": "hierarchy512",
+      "native_log": "dataset hierarchy512 input_sha 3a4c74277d4fd0f0a979fa972a98454a85bb00bf3e7b6dd76467c05289988cb7\nround=0 ms=343.452358 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=1 ms=335.918208 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=2 ms=340.935231 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=3 ms=348.577264 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=4 ms=424.212674 exact=375 grid=0 split=0 outlier=0 max_grid=0\nround=5 ms=344.599533 exact=375 grid=0 split=0 outlier=0 max_grid=0\nwall_s 2.1804632719999972 peak_child_rss_KiB 10752 output_sha cede35cdcf3f030a415d07667c8608fa77257dcd5704aaecfc462495da4d2582\n",
+      "native_output_scores": {
+        "rows": "512",
+        "k": "10",
+        "knn_recall": "0.662109375",
+        "lcmc": "0.6425399033757339",
+        "trust": "0.9952888972809668",
+        "cont": "0.9954065174974823",
+        "spearman": "0.9225498915918654",
+        "centroid_spearman": "0.8777511736419287",
+        "demap": "0.7733381319060334",
+        "demap_pairs": "9490"
+      },
+      "incumbent_output_scores": {
+        "rows": "512",
+        "k": "10",
+        "knn_recall": "0.6609375",
+        "lcmc": "0.6413680283757338",
+        "trust": "0.9952294971047332",
+        "cont": "0.9956087141238671",
+        "spearman": "0.9097629455770964",
+        "centroid_spearman": "0.8516014326279591",
+        "demap": "0.770984213781562",
+        "demap_pairs": "9490"
+      },
+      "score_delta": {
+        "knn_recall": 0.0011718750000000444,
+        "lcmc": 0.0011718750000000444,
+        "trust": 5.9400176233626034e-05,
+        "cont": -0.0002021966263847652,
+        "spearman": 0.01278694601476904,
+        "centroid_spearman": 0.026149741013969607,
+        "demap": 0.002353918124471388
+      },
+      "native_score_sha256": "bb10c10c87a99192a98db997ce217b876c85be9dffb8d34f21258450a4b9833d",
+      "independent_oracle": "runs/hierarchy512/native-selected/native-selected.tsv independent max_abs 1.1102230246251565e-16 per_component [0.0, 0.0, 0.0, 0.0, 1.1102230246251565e-16, 1.1102230246251565e-16, 0.0]\n",
+      "native_warm_median_ms": 344.599533,
+      "incumbent_warm_median_ms": 107.41176900000937,
+      "warm_native_over_incumbent": 3.2082102008763114,
+      "incumbent_first_fit_ms": 319.9370550000822,
+      "incumbent_process_wall_s": 1.1024564900001224,
+      "incumbent_process_peak_rss_kib": 73304
+    }
+  ]
+}
