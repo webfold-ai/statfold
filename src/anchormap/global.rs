@@ -593,7 +593,7 @@ pub fn fit_ranked_small(
     d: usize,
     p: &super::SmallParams,
 ) -> Result<Vec<[f32; 2]>, Error> {
-    fit_ranked_impl(x, n, d, p, false).map(|v| v.0)
+    fit_ranked_impl(x, n, d, p, false, super::init::classical_mds).map(|v| v.0)
 }
 /// Explicit source CPU geometry selector, retaining a per-fit cache and
 /// repulsion mode receipt. Unsupported bounded geometry returns Error;
@@ -604,7 +604,35 @@ pub fn fit_ranked_selected(
     d: usize,
     p: &super::SmallParams,
 ) -> Result<(Vec<[f32; 2]>, RepulsionReceipt), Error> {
-    fit_ranked_impl(x, n, d, p, true)
+    fit_ranked_impl(x, n, d, p, true, super::init::classical_mds)
+}
+/// Per-MDS invocation disposition: quality geometry probes and centre seed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LeadingFitReceipt {
+    pub repulsion: RepulsionReceipt,
+    pub mds: Vec<super::init::leading::LeadingPath>,
+}
+/// Explicit experimental leading MDS; every fallback is reported. The
+/// separate existing exact selected fit is unchanged.
+pub fn fit_ranked_selected_leading(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    p: &super::SmallParams,
+) -> Result<(Vec<[f32; 2]>, LeadingFitReceipt), Error> {
+    let mut paths = Vec::with_capacity(3);
+    let (y, repulsion) = fit_ranked_impl(x, n, d, p, true, |mat, k| {
+        let result = super::init::leading::classical_mds_leading(mat, k)?;
+        paths.push(result.path);
+        Ok(result.coordinates)
+    })?;
+    Ok((
+        y,
+        LeadingFitReceipt {
+            repulsion,
+            mds: paths,
+        },
+    ))
 }
 fn fit_ranked_impl(
     x: &[f32],
@@ -612,13 +640,14 @@ fn fit_ranked_impl(
     d: usize,
     p: &super::SmallParams,
     selected: bool,
+    mut mds: impl FnMut(&[f64], usize) -> Result<Vec<[f64; 2]>, Error>,
 ) -> Result<(Vec<[f32; 2]>, RepulsionReceipt), Error> {
     if d > 256 {
         let (projected, nd) = super::init::pca_scores(x, n, d, 256)?;
-        return fit_ranked_impl(&projected, n, nd, p, selected);
+        return fit_ranked_impl(&projected, n, nd, p, selected, mds);
     }
 
-    use super::init::{centre_initial, classical_mds, emeans, emeans_repeated, weighted_smacof};
+    use super::init::{centre_initial_with, emeans, emeans_repeated, weighted_smacof};
     use super::{build_affinity, repulsion_exact, step, AdmittedCsr, SmallParams};
     use crate::rng::SplitMix64;
     if n < 4
@@ -666,9 +695,9 @@ fn fit_ranked_impl(
     let fine = emeans(&xc, n, d, k, 2, 4096, q.seed)?;
     let ds = centre_distances(&fine.values, k, d)?;
     let geo = centre_geodesic(&fine.values, k, d, 10)?;
-    let quality = |mat: &[f64]| -> Result<f64, Error> {
+    let mut quality = |mat: &[f64]| -> Result<f64, Error> {
         let mass: Vec<_> = fine.counts.iter().map(|&v| v as f64).collect();
-        let y = weighted_smacof(mat, &classical_mds(mat, k)?, &mass, 100)?;
+        let y = weighted_smacof(mat, &mds(mat, k)?, &mass, 100)?;
         let (mut sw, mut sa, mut sb) = (0., 0., 0.);
         for i in 0..k {
             for j in 0..k {
@@ -727,7 +756,7 @@ fn fit_ranked_impl(
     } else {
         centre_distances(&c.values, c.counts.len(), d)?
     };
-    let initial = centre_initial(&xc, n, d, &c, &target, 100, 16, 10.)?;
+    let initial = centre_initial_with(&xc, n, d, &c, &target, 100, 16, 10., mds)?;
     let mut perm: Vec<_> = (0..n).collect();
     perm.sort_by_key(|&i| fine.assignment[i]);
     let x: Vec<_> = perm

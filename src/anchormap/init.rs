@@ -608,12 +608,26 @@ pub fn centre_initial(
     neighbors: usize,
     scale: f64,
 ) -> Result<Vec<[f32; 2]>, Error> {
+    centre_initial_with(x, n, d, c, target, iters, neighbors, scale, classical_mds)
+}
+/// Shared centre initializer; only the source MDS seed is substitutable.
+pub(super) fn centre_initial_with(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    c: &Centres,
+    target: &[f64],
+    iters: usize,
+    neighbors: usize,
+    scale: f64,
+    mut mds: impl FnMut(&[f64], usize) -> Result<Vec<[f64; 2]>, Error>,
+) -> Result<Vec<[f32; 2]>, Error> {
     let k = c.counts.len();
     if !scale.is_finite() || scale <= 0. {
         return Err(Error::Parameter);
     }
     let weights: Vec<_> = c.counts.iter().map(|&x| x as f64).collect();
-    let mut cy = weighted_smacof(target, &classical_mds(target, k)?, &weights, iters)?;
+    let mut cy = weighted_smacof(target, &mds(target, k)?, &weights, iters)?;
     let mean = cy.iter().flatten().sum::<f64>() / (2 * k) as f64;
     let std = (cy
         .iter()

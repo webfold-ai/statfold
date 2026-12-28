@@ -484,6 +484,21 @@ pub fn fit_ranked_polished_selected(
     let (y, receipt) = super::global::fit_ranked_selected(x, n, d, fit)?;
     Ok((polish(x, n, d, &y, p)?, receipt))
 }
+/// Explicit selected fit with independent leading-MDS admission receipt.
+pub fn fit_ranked_polished_selected_leading(
+    x: &[f32],
+    n: usize,
+    d: usize,
+    fit: &super::SmallParams,
+    p: PolishParams,
+) -> Result<(Vec<[f32; 2]>, super::global::LeadingFitReceipt), Error> {
+    if d > 256 {
+        let (projected, nd) = super::init::pca_scores(x, n, d, 256)?;
+        return fit_ranked_polished_selected_leading(&projected, n, nd, fit, p);
+    }
+    let (y, r) = super::global::fit_ranked_selected_leading(x, n, d, fit)?;
+    Ok((polish(x, n, d, &y, p)?, r))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -574,6 +589,78 @@ mod high_feature_mount {
         assert_eq!(
             (y, r),
             fit_ranked_polished_selected(&x, n, d, &fit, p).unwrap()
+        );
+    }
+}
+#[cfg(test)]
+mod leading_fit_tests {
+    use super::super::init::leading::LeadingPath;
+    use super::*;
+    #[test]
+    fn explicit_small_path_retains_dense_fit_bits() {
+        let (n, d) = (34, 3);
+        let x: Vec<_> = (0..n)
+            .flat_map(|i| (0..d).map(move |j| ((i * 11 + j * 7 + i * j) % 47) as f32 / 17.))
+            .collect();
+        let fit = super::super::SmallParams {
+            neighbors: 12,
+            local_neighbors: 6,
+            perplexity: 3.,
+            aff_top: 8,
+            landmarks: 8,
+            early_iters: 3,
+            main_iters: 10,
+            ..Default::default()
+        };
+        let p = PolishParams {
+            steps: 3,
+            passes: 2,
+            ..Default::default()
+        };
+        let (a, ar) = fit_ranked_polished_selected(&x, n, d, &fit, p).unwrap();
+        let (b, br) = fit_ranked_polished_selected_leading(&x, n, d, &fit, p).unwrap();
+        assert_eq!(a, b);
+        assert_eq!(ar, br.repulsion);
+        assert!((2..=3).contains(&br.mds.len()));
+        assert!(br.mds.iter().all(|v| *v == LeadingPath::DenseSmall));
+    }
+    #[test]
+    fn larger_mds_probes_report_path_and_repeat() {
+        let (n, d) = (288, 3);
+        let x: Vec<_> = (0..n)
+            .flat_map(|i| {
+                (0..d).map(move |j| {
+                    (((i * 73 + j * 31 + i * j * 7) % 257) as f32 - 128.) / 41.
+                        + (i % 11) as f32 / 39.
+                })
+            })
+            .collect();
+        let fit = super::super::SmallParams {
+            neighbors: 12,
+            local_neighbors: 6,
+            perplexity: 3.,
+            aff_top: 8,
+            landmarks: 8,
+            early_iters: 3,
+            main_iters: 10,
+            ..Default::default()
+        };
+        let p = PolishParams {
+            steps: 3,
+            passes: 2,
+            ..Default::default()
+        };
+        let a = fit_ranked_polished_selected_leading(&x, n, d, &fit, p).unwrap();
+        assert!(points(&a.0));
+        assert_eq!(a.0.len(), n);
+        assert!((2..=3).contains(&a.1.mds.len()));
+        assert!(matches!(
+            a.1.mds[0],
+            LeadingPath::Krylov { .. } | LeadingPath::DenseFallback
+        ));
+        assert_eq!(
+            a,
+            fit_ranked_polished_selected_leading(&x, n, d, &fit, p).unwrap()
         );
     }
 }
