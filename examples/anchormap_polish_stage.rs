@@ -1,0 +1,3 @@
+use statfold::anchormap::polish::*;use std::{fs::File,io::Write};
+fn floats(p:&str,v:impl IntoIterator<Item=f32>){let mut f=File::create(p).unwrap();for x in v{f.write_all(&x.to_le_bytes()).unwrap();}}
+fn main(){for d in [8,64]{let n=97;let x:Vec<f32>=(0..n).flat_map(|i|(0..d).map(move|j|(((i*41+j*13+i*j*17)%97)as f32-48.)/29.)).collect();let y:Vec<_>=(0..n).map(|i|[x[i*d]*0.4,x[i*d+1]*0.5]).collect();let angles=[0.,0.48,0.79,1.22];let p=PolishParams::default();let out=polish_with_angles(&x,n,d,&y,&angles,p).unwrap();floats(&format!("polish-x-{d}.f32"),x);floats(&format!("polish-y-{d}.f32"),y.iter().flatten().copied());floats(&format!("polish-out-{d}.f32"),out.iter().flatten().copied());}}

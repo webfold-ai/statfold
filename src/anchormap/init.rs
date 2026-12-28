@@ -67,16 +67,43 @@ pub fn classical_mds(d: &[f64], n: usize) -> Result<Vec<[f64; 2]>, Error> {
         .collect();
     let mean = row.iter().sum::<f64>() / n as f64;
     let mut a = vec![0.; n * n];
-    let mut v = vec![0.; n * n];
     for i in 0..n {
-        v[i * n + i] = 1.;
         for j in 0..n {
             a[i * n + j] = -0.5 * (d[i * n + j] * d[i * n + j] - row[i] - row[j] + mean);
         }
     }
+    let (a, v) = symmetric_eigen(a, n)?;
+    let mut ids: Vec<_> = (0..n).collect();
+    ids.sort_unstable_by(|&i, &j| a[j * n + j].total_cmp(&a[i * n + i]).then(i.cmp(&j)));
+    let mut out = vec![[0.; 2]; n];
+    for h in 0..2 {
+        let j = ids[h];
+        let s = a[j * n + j].max(0.).sqrt();
+        let r = (0..n)
+            .max_by(|&i, &k| v[i * n + j].abs().total_cmp(&v[k * n + j].abs()))
+            .unwrap();
+        let sign = if v[r * n + j] < 0. { -1. } else { 1. };
+        for i in 0..n {
+            out[i][h] = v[i * n + j] * s * sign;
+        }
+    }
+    if !finite2(&out) {
+        return Err(Error::NonFinite);
+    }
+    Ok(out)
+}
+/// Bounded deterministic Jacobi eigensolve (full symmetric matrix, eigenvector columns).
+pub(super) fn symmetric_eigen(mut a: Vec<f64>, n: usize) -> Result<(Vec<f64>, Vec<f64>), Error> {
+    if n == 0 || n > MAX_CENTRES || a.len() != n * n || !f64_finite(&a) {
+        return Err(Error::Shape);
+    }
+    let mut v = vec![0.; n * n];
+    for i in 0..n {
+        v[i * n + i] = 1.;
+    }
     let scale = a.iter().map(|x| x.abs()).fold(0., f64::max);
     if scale == 0. {
-        return Ok(vec![[0., 0.]; n]);
+        return Ok((a, v));
     }
     let tol = scale * 1e-13;
     let mut converged = false;
@@ -129,24 +156,7 @@ pub fn classical_mds(d: &[f64], n: usize) -> Result<Vec<[f64; 2]>, Error> {
     if !converged {
         return Err(Error::Parameter);
     }
-    let mut ids: Vec<_> = (0..n).collect();
-    ids.sort_unstable_by(|&i, &j| a[j * n + j].total_cmp(&a[i * n + i]).then(i.cmp(&j)));
-    let mut out = vec![[0.; 2]; n];
-    for h in 0..2 {
-        let j = ids[h];
-        let s = a[j * n + j].max(0.).sqrt();
-        let r = (0..n)
-            .max_by(|&i, &k| v[i * n + j].abs().total_cmp(&v[k * n + j].abs()))
-            .unwrap();
-        let sign = if v[r * n + j] < 0. { -1. } else { 1. };
-        for i in 0..n {
-            out[i][h] = v[i * n + j] * s * sign;
-        }
-    }
-    if !finite2(&out) {
-        return Err(Error::NonFinite);
-    }
-    Ok(out)
+    Ok((a, v))
 }
 /// Exact analytic product-weight Guttman update.
 ///

@@ -8,6 +8,7 @@
 use crate::rng::SplitMix64;
 pub mod global;
 pub mod init;
+pub mod polish;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
