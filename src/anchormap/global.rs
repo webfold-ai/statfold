@@ -166,8 +166,8 @@ pub struct LandmarkBank {
 }
 impl LandmarkBank {
     /// Native data-distance transform and global rank target for fixed
-    /// source landmark identities. Uses exact pair distances rather than
-    /// norm-dot cancellation. Caller controls source draw order.
+    /// source landmark identities. Source transposed norm-dot bank with exact
+    /// close-pair cancellation repair. Caller controls source draw order.
     pub fn ranked(
         x: &[f32],
         n: usize,
@@ -189,12 +189,44 @@ impl LandmarkBank {
         {
             return Err(Error::Shape);
         }
-        let mut b = Vec::with_capacity(n * landmarks.len());
+        // Same columnar layout as upstream build_bank: one feature-major
+        // landmark block and borrowed input rows; no repeated feature copies.
+        let bl = landmarks.len();
+        let mut lt = vec![0f32; d * bl];
+        let mut lsq = vec![0f32; bl];
+        for (j, &id) in landmarks.iter().enumerate() {
+            for h in 0..d {
+                let v = x[id * d + h];
+                lt[h * bl + j] = v;
+                lsq[j] += v * v;
+            }
+        }
+        let mut b = vec![0f32; n * bl];
+        let mut acc = vec![0f32; bl];
         for i in 0..n {
-            for &j in landmarks {
-                let dh = distance_sq(&x[i * d..(i + 1) * d], &x[j * d..(j + 1) * d]).sqrt() + 1e-6;
-                let v = geo.map_or(dh, |g| g.target(i, j, dh));
-                b.push(v.sqrt());
+            let row = &x[i * d..(i + 1) * d];
+            let xsq = row.iter().map(|q| q * q).sum::<f32>();
+            acc.fill(0.);
+            if !xsq.is_finite() {
+                return Err(Error::NonFinite);
+            }
+            for (h, &v) in row.iter().enumerate() {
+                for (a, &l) in acc.iter_mut().zip(&lt[h * bl..(h + 1) * bl]) {
+                    *a += v * l;
+                }
+            }
+            for (j, &id) in landmarks.iter().enumerate() {
+                let ss = xsq + lsq[j];
+                let mut ds = ss - 2. * acc[j];
+                if ds < 1e-3 * ss {
+                    ds = distance_sq(row, &x[id * d..(id + 1) * d]);
+                }
+                if !ds.is_finite() {
+                    return Err(Error::NonFinite);
+                }
+                let dh = ds.max(0.).sqrt() + 1e-6;
+                let v = geo.map_or(dh, |g| g.target(i, id, dh));
+                b[i * bl + j] = v.sqrt();
             }
         }
         rank_targets(&mut b)?;

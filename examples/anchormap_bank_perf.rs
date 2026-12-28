@@ -1,0 +1,2 @@
+use statfold::anchormap::global::LandmarkBank;use std::time::Instant;
+fn main(){let(n,d,bl)=(1797usize,64usize,512usize);let x:Vec<_>=(0..n).flat_map(|i|(0..d).map(move|j|(((i*41+j*13+i*j*17)%997)as f32-498.)/97.)).collect();let ids:Vec<_>=(0..bl).map(|j|(j*73)%n).collect();for i in 0..6{let t=Instant::now();let b=LandmarkBank::ranked(&x,n,d,&ids,None).unwrap();println!("round={i} ms={:.6} sum={:.9}",t.elapsed().as_secs_f64()*1000.,b.targets().iter().map(|x|*x as f64).sum::<f64>());}}
