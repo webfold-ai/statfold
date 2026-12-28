@@ -128,10 +128,17 @@ impl C {
         }
     }
 }
+struct MixedStage {
+    radix: usize,
+    len: usize,
+    weights: Vec<C>,
+}
 struct Fft {
     n: usize,
     rev: Vec<usize>,
     tw: Vec<C>,
+    mixed_rev: Vec<usize>,
+    mixed_stages: Vec<MixedStage>,
 }
 impl Fft {
     fn new(n: usize) -> Self {
@@ -143,7 +150,7 @@ impl Fft {
         } else {
             Vec::new()
         };
-        let tw = (0..n)
+        let tw: Vec<C> = (0..n)
             .map(|i| {
                 let a = -std::f64::consts::TAU * i as f64 / n as f64;
                 let (s, c) = a.sin_cos();
@@ -153,11 +160,121 @@ impl Fft {
                 }
             })
             .collect();
-        Self { n, rev, tw }
+        // Compile the recursive decimation topology once. All transforms
+        // then traverse contiguous butterflies in the same inner-to-outer
+        // order, with exactly the old twiddle table entries.
+        let mut mixed_rev = Vec::new();
+        let mut mixed_stages = Vec::new();
+        if rev.is_empty() {
+            let mut factors = Vec::new();
+            let mut left = n;
+            while left > 1 {
+                let r = if left % 2 == 0 {
+                    2
+                } else if left % 3 == 0 {
+                    3
+                } else {
+                    5
+                };
+                factors.push(r);
+                left /= r;
+            }
+            mixed_rev.push(0);
+            let mut stride = 1;
+            for &r in &factors {
+                let mut next = Vec::with_capacity(mixed_rev.len() * r);
+                for &start in &mixed_rev {
+                    for j in 0..r {
+                        next.push(start + j * stride);
+                    }
+                }
+                mixed_rev = next;
+                stride *= r;
+            }
+            let mut len = 1;
+            for &r in factors.iter().rev() {
+                let m = len;
+                len *= r;
+                let tw_stride = n / len;
+                let mut weights = Vec::with_capacity(if r == 2 { m } else { m * r * r });
+                if r == 2 {
+                    for k in 0..m {
+                        weights.push(tw[k * tw_stride]);
+                    }
+                } else {
+                    for k in 0..m {
+                        for q in 0..r {
+                            for j in 0..r {
+                                weights.push(tw[(j * (k + q * m) * tw_stride) % n]);
+                            }
+                        }
+                    }
+                }
+                mixed_stages.push(MixedStage {
+                    radix: r,
+                    len,
+                    weights,
+                });
+            }
+        }
+        Self {
+            n,
+            rev,
+            tw,
+            mixed_rev,
+            mixed_stages,
+        }
     }
     fn transform(&self, x: &mut [C], inverse: bool, scratch: &mut [C]) {
         if self.rev.is_empty() {
-            self.mixed(x, 0, 1, self.n, scratch, inverse);
+            for (v, &i) in scratch.iter_mut().zip(&self.mixed_rev) {
+                *v = x[i];
+            }
+            for stage in &self.mixed_stages {
+                let r = stage.radix;
+                let m = stage.len / r;
+                for block in scratch.chunks_exact_mut(stage.len) {
+                    if r == 2 {
+                        let (lo, hi) = block.split_at_mut(m);
+                        for ((a, b), &w) in lo.iter_mut().zip(hi).zip(&stage.weights) {
+                            let mut w = w;
+                            if inverse {
+                                w.i = -w.i;
+                            }
+                            let u = *a;
+                            let v = b.mul(w);
+                            *a = C {
+                                r: u.r + v.r,
+                                i: u.i + v.i,
+                            };
+                            *b = C {
+                                r: u.r - v.r,
+                                i: u.i - v.i,
+                            };
+                        }
+                    } else {
+                        for (k, weights) in stage.weights.chunks_exact(r * r).enumerate() {
+                            let mut a = [C::default(); 5];
+                            for j in 0..r {
+                                a[j] = block[j * m + k];
+                            }
+                            for (q, wt) in weights.chunks_exact(r).enumerate() {
+                                let mut z = C::default();
+                                for (&v, &w) in a[..r].iter().zip(wt) {
+                                    let mut w = w;
+                                    if inverse {
+                                        w.i = -w.i;
+                                    }
+                                    let v = v.mul(w);
+                                    z.r += v.r;
+                                    z.i += v.i;
+                                }
+                                block[k + q * m] = z;
+                            }
+                        }
+                    }
+                }
+            }
             x.copy_from_slice(scratch);
             return;
         }
@@ -193,9 +310,16 @@ impl Fft {
             size *= 2;
         }
     }
-    // Bounded Cooley-Tukey decimation in time for upstream even 2/3/5
-    // sizes. One reused n-element scratch, no recursion allocations.
-    fn mixed(&self, x: &[C], start: usize, stride: usize, n: usize, out: &mut [C], inverse: bool) {
+    #[cfg(test)]
+    fn mixed_reference(
+        &self,
+        x: &[C],
+        start: usize,
+        stride: usize,
+        n: usize,
+        out: &mut [C],
+        inverse: bool,
+    ) {
         if n == 1 {
             out[0] = x[start];
             return;
@@ -209,7 +333,7 @@ impl Fft {
         };
         let m = n / r;
         for j in 0..r {
-            self.mixed(
+            self.mixed_reference(
                 x,
                 start + j * stride,
                 stride * r,
@@ -537,6 +661,40 @@ impl GridPlan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compiled_mixed_plan_exactly_preserves_recursive_butterfly_bits() {
+        for n in 64..=512 {
+            if !supported_size(n) || n.is_power_of_two() {
+                continue;
+            }
+            let fft = Fft::new(n);
+            for inverse in [false, true] {
+                let x: Vec<C> = (0..n)
+                    .map(|i| C {
+                        r: ((i * 17 % 107) as f32 - 53.) / 13.,
+                        i: ((i * 29 % 101) as f32 - 50.) / 19.,
+                    })
+                    .collect();
+                let mut reference = vec![C::default(); n];
+                fft.mixed_reference(&x, 0, 1, n, &mut reference, inverse);
+                let mut actual = x;
+                let mut scratch = vec![C::default(); n];
+                fft.transform(&mut actual, inverse, &mut scratch);
+                assert_eq!(
+                    reference
+                        .iter()
+                        .map(|v| (v.r.to_bits(), v.i.to_bits()))
+                        .collect::<Vec<_>>(),
+                    actual
+                        .iter()
+                        .map(|v| (v.r.to_bits(), v.i.to_bits()))
+                        .collect::<Vec<_>>(),
+                    "n={n} inverse={inverse}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn half_spectrum_cyclic_convolution_matches_dense() {
         // Two independent asymmetric nonzero grids; pad source rows.
