@@ -707,3 +707,106 @@ mod tests {
         assert_eq!(a.counts, b.counts);
     }
 }
+
+/// Exact bounded PCA score projection using the original source covariance
+/// or dual row-Gram form (n<d). For no reduction the source simply centers.
+/// This supports high-feature, small-row inputs without d×d allocation;
+/// requests with both axes above the native dense-eigen cap refuse rather
+/// than silently truncate or substitute an approximate solver.
+pub fn pca_scores(x: &[f32], n: usize, d: usize, dim: usize) -> Result<(Vec<f32>, usize), Error> {
+    if n == 0
+        || n > MAX_N
+        || d == 0
+        || d > MAX_D
+        || dim == 0
+        || dim > MAX_CENTRES
+        || n.checked_mul(d) != Some(x.len())
+        || !finite(x)
+    {
+        return Err(Error::Shape);
+    }
+    let mut xc = x.to_vec();
+    for j in 0..d {
+        let mean = ((0..n).map(|i| x[i * d + j] as f64).sum::<f64>() / n as f64) as f32;
+        for i in 0..n {
+            xc[i * d + j] -= mean;
+        }
+    }
+    if d <= dim {
+        return Ok((xc, d));
+    }
+    let dual = n < d;
+    let k = if dual { n } else { d };
+    if k > MAX_CENTRES {
+        return Err(Error::Bounds);
+    }
+    let outdim = dim.min(k);
+    let mut gram = vec![0f64; k * k];
+    for i in 0..k {
+        for j in 0..=i {
+            let v = if dual {
+                xc[i * d..(i + 1) * d]
+                    .iter()
+                    .zip(&xc[j * d..(j + 1) * d])
+                    .map(|(&a, &b)| a * b)
+                    .sum::<f32>()
+            } else {
+                (0..n).map(|r| xc[r * d + i] * xc[r * d + j]).sum::<f32>()
+            };
+            gram[i * k + j] = v as f64;
+            gram[j * k + i] = v as f64;
+        }
+    }
+    let (a, v) = symmetric_eigen(gram, k)?;
+    let mut ids: Vec<_> = (0..k).collect();
+    ids.sort_unstable_by(|&i, &j| a[j * k + j].total_cmp(&a[i * k + i]).then(i.cmp(&j)));
+    let mut score = vec![0f32; n * outdim];
+    for (h, &j) in ids[..outdim].iter().enumerate() {
+        let row = (0..k)
+            .max_by(|&i, &r| v[i * k + j].abs().total_cmp(&v[r * k + j].abs()))
+            .unwrap();
+        let sign = if v[row * k + j] < 0. { -1. } else { 1. };
+        if dual {
+            let s = a[j * k + j].max(0.).sqrt() * sign;
+            for i in 0..n {
+                score[i * outdim + h] = (v[i * k + j] * s) as f32;
+            }
+        } else {
+            for i in 0..n {
+                score[i * outdim + h] = (0..d)
+                    .map(|t| xc[i * d + t] * (v[t * k + j] * sign) as f32)
+                    .sum();
+            }
+        }
+    }
+    if !finite(&score) {
+        return Err(Error::NonFinite);
+    }
+    Ok((score, outdim))
+}
+#[cfg(test)]
+mod pca_tests {
+    use super::*;
+    #[test]
+    fn dual_small_retains_rank_and_bounds() {
+        let (n, d) = (17usize, 300usize);
+        let x: Vec<_> = (0..n)
+            .flat_map(|i| (0..d).map(move |j| ((i * 11 + j * 7 + i * j) % 47) as f32 / 17.))
+            .collect();
+        let (z, k) = pca_scores(&x, n, d, 256).unwrap();
+        assert_eq!(k, n);
+        for i in 1..n {
+            let a = distance_sq(&x[..d], &x[i * d..(i + 1) * d]);
+            let b = distance_sq(&z[..k], &z[i * k..(i + 1) * k]);
+            assert!((a - b).abs() < 1e-2);
+        }
+        assert!(pca_scores(&vec![0.; 257 * 300], 257, 300, 256).is_err());
+    }
+    #[test]
+    fn covariance_scores_preserve_top_axis() {
+        let x = [-2., 0.1, -1., -0.1, 0., 0.1, 1., -0.1, 2., 0.1];
+        let (z, k) = pca_scores(&x, 5, 2, 1).unwrap();
+        assert_eq!(k, 1);
+        assert!(z.iter().map(|v| v * v).sum::<f32>() > 9.99);
+    }
+}

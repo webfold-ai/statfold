@@ -459,6 +459,11 @@ pub fn fit_ranked_polished(
     fit: &super::SmallParams,
     p: PolishParams,
 ) -> Result<Vec<[f32; 2]>, Error> {
+    if d > 256 {
+        let (projected, nd) = super::init::pca_scores(x, n, d, 256)?;
+        return fit_ranked_polished(&projected, n, nd, fit, p);
+    }
+
     let y = super::global::fit_ranked_small(x, n, d, fit)?;
     polish(x, n, d, &y, p)
 }
@@ -471,6 +476,11 @@ pub fn fit_ranked_polished_selected(
     fit: &super::SmallParams,
     p: PolishParams,
 ) -> Result<(Vec<[f32; 2]>, super::global::RepulsionReceipt), Error> {
+    if d > 256 {
+        let (projected, nd) = super::init::pca_scores(x, n, d, 256)?;
+        return fit_ranked_polished_selected(&projected, n, nd, fit, p);
+    }
+
     let (y, receipt) = super::global::fit_ranked_selected(x, n, d, fit)?;
     Ok((polish(x, n, d, &y, p)?, receipt))
 }
@@ -531,5 +541,39 @@ mod tests {
         let y = fit_ranked_polished(&x, n, d, &fit, p).unwrap();
         assert_eq!(y, fit_ranked_polished(&x, n, d, &fit, p).unwrap());
         assert!(points(&y));
+    }
+}
+#[cfg(test)]
+mod high_feature_mount {
+    use super::*;
+    #[test]
+    fn bounded_dual_pca_is_mounted_in_selected_polish() {
+        let (n, d) = (34usize, 300usize);
+        let x: Vec<_> = (0..n)
+            .flat_map(|i| (0..d).map(move |j| ((i * 11 + j * 7 + i * j) % 47) as f32 / 17.))
+            .collect();
+        let fit = super::super::SmallParams {
+            neighbors: 12,
+            local_neighbors: 6,
+            perplexity: 3.,
+            aff_top: 8,
+            landmarks: 8,
+            early_iters: 3,
+            main_iters: 10,
+            ..Default::default()
+        };
+        let p = PolishParams {
+            steps: 3,
+            passes: 2,
+            ..Default::default()
+        };
+        let (y, r) = fit_ranked_polished_selected(&x, n, d, &fit, p).unwrap();
+        assert!(points(&y));
+        assert_eq!(y.len(), n);
+        assert_eq!(r.exact_steps, 13);
+        assert_eq!(
+            (y, r),
+            fit_ranked_polished_selected(&x, n, d, &fit, p).unwrap()
+        );
     }
 }

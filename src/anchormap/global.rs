@@ -613,6 +613,11 @@ fn fit_ranked_impl(
     p: &super::SmallParams,
     selected: bool,
 ) -> Result<(Vec<[f32; 2]>, RepulsionReceipt), Error> {
+    if d > 256 {
+        let (projected, nd) = super::init::pca_scores(x, n, d, 256)?;
+        return fit_ranked_impl(&projected, n, nd, p, selected);
+    }
+
     use super::init::{centre_initial, classical_mds, emeans, emeans_repeated, weighted_smacof};
     use super::{build_affinity, repulsion_exact, step, AdmittedCsr, SmallParams};
     use crate::rng::SplitMix64;
