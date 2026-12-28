@@ -106,12 +106,24 @@ pub(super) fn symmetric_eigen(mut a: Vec<f64>, n: usize) -> Result<(Vec<f64>, Ve
         return Ok((a, v));
     }
     let tol = scale * 1e-13;
+    // Keep logical matrix and eigenvectors in column-major working layout.
+    // Rotate two contiguous columns, then refresh the mirrored cells. The
+    // original row-major inputs (including tiny initial asymmetry) and
+    // final outputs are transposed exactly, with no arithmetic change.
+    let transpose = |m: &mut [f64]| {
+        for i in 0..n {
+            for j in i + 1..n {
+                m.swap(i * n + j, j * n + i);
+            }
+        }
+    };
+    transpose(&mut a);
     let mut converged = false;
     for _ in 0..64 {
         let mut maxoff = 0f64;
         for p in 0..n {
             for q in p + 1..n {
-                let apq = a[p * n + q];
+                let apq = a[q * n + p];
                 maxoff = maxoff.max(apq.abs());
                 if apq.abs() <= tol {
                     continue;
@@ -130,21 +142,39 @@ pub(super) fn symmetric_eigen(mut a: Vec<f64>, n: usize) -> Result<(Vec<f64>, Ve
                 a[q * n + q] = aqq + t * apq;
                 a[p * n + q] = 0.;
                 a[q * n + p] = 0.;
-                for r in 0..n {
-                    if r != p && r != q {
-                        let x = a[r * n + p];
-                        let y = a[r * n + q];
-                        let xp = c * x - s * y;
-                        let xq = s * x + c * y;
-                        a[r * n + p] = xp;
-                        a[p * n + r] = xp;
-                        a[r * n + q] = xq;
-                        a[q * n + r] = xq;
+                // Borrow columns disjointly; the original row indices
+                // p and q are excluded from a's off-diagonal rotation.
+                {
+                    let (left, right) = a.split_at_mut(q * n);
+                    let ap = &mut left[p * n..(p + 1) * n];
+                    let aq = &mut right[..n];
+                    for range in [0..p, p + 1..q, q + 1..n] {
+                        for (x, y) in ap[range.clone()].iter_mut().zip(&mut aq[range]) {
+                            let u = *x;
+                            let v = *y;
+                            *x = c * u - s * v;
+                            *y = s * u + c * v;
+                        }
                     }
-                    let x = v[r * n + p];
-                    let y = v[r * n + q];
-                    v[r * n + p] = c * x - s * y;
-                    v[r * n + q] = s * x + c * y;
+                }
+                // No mirrored write aliases a rotated column element for
+                // r != p,q; flushing after the column pair is equivalent.
+                for range in [0..p, p + 1..q, q + 1..n] {
+                    for r in range {
+                        a[r * n + p] = a[p * n + r];
+                        a[r * n + q] = a[q * n + r];
+                    }
+                }
+                {
+                    let (left, right) = v.split_at_mut(q * n);
+                    let vp = &mut left[p * n..(p + 1) * n];
+                    let vq = &mut right[..n];
+                    for (x, y) in vp.iter_mut().zip(vq) {
+                        let u = *x;
+                        let v = *y;
+                        *x = c * u - s * v;
+                        *y = s * u + c * v;
+                    }
                 }
             }
         }
@@ -156,6 +186,8 @@ pub(super) fn symmetric_eigen(mut a: Vec<f64>, n: usize) -> Result<(Vec<f64>, Ve
     if !converged {
         return Err(Error::Parameter);
     }
+    transpose(&mut a);
+    transpose(&mut v);
     Ok((a, v))
 }
 /// Exact analytic product-weight Guttman update.
@@ -644,6 +676,114 @@ pub fn fit_euclidean_small(
     super::fit_with_initial(&centered, n, d, &y, p)
 }
 
+#[cfg(test)]
+mod layout_oracle_tests {
+    use super::*;
+    fn symmetric_eigen_scalar(mut a: Vec<f64>, n: usize) -> Result<(Vec<f64>, Vec<f64>), Error> {
+        if n == 0 || n > MAX_CENTRES || a.len() != n * n || !f64_finite(&a) {
+            return Err(Error::Shape);
+        }
+        let mut v = vec![0.; n * n];
+        for i in 0..n {
+            v[i * n + i] = 1.;
+        }
+        let scale = a.iter().map(|x| x.abs()).fold(0., f64::max);
+        if scale == 0. {
+            return Ok((a, v));
+        }
+        let tol = scale * 1e-13;
+        let mut converged = false;
+        for _ in 0..64 {
+            let mut maxoff = 0f64;
+            for p in 0..n {
+                for q in p + 1..n {
+                    let apq = a[p * n + q];
+                    maxoff = maxoff.max(apq.abs());
+                    if apq.abs() <= tol {
+                        continue;
+                    }
+                    let tau = (a[q * n + q] - a[p * n + p]) / (2. * apq);
+                    let t = if tau >= 0. {
+                        1. / (tau + tau.hypot(1.))
+                    } else {
+                        -1. / (-tau + tau.hypot(1.))
+                    };
+                    let c = 1. / (1. + t * t).sqrt();
+                    let s = t * c;
+                    let app = a[p * n + p];
+                    let aqq = a[q * n + q];
+                    a[p * n + p] = app - t * apq;
+                    a[q * n + q] = aqq + t * apq;
+                    a[p * n + q] = 0.;
+                    a[q * n + p] = 0.;
+                    for r in 0..n {
+                        if r != p && r != q {
+                            let x = a[r * n + p];
+                            let y = a[r * n + q];
+                            let xp = c * x - s * y;
+                            let xq = s * x + c * y;
+                            a[r * n + p] = xp;
+                            a[p * n + r] = xp;
+                            a[r * n + q] = xq;
+                            a[q * n + r] = xq;
+                        }
+                        let x = v[r * n + p];
+                        let y = v[r * n + q];
+                        v[r * n + p] = c * x - s * y;
+                        v[r * n + q] = s * x + c * y;
+                    }
+                }
+            }
+            if maxoff <= tol {
+                converged = true;
+                break;
+            }
+        }
+        if !converged {
+            return Err(Error::Parameter);
+        }
+        Ok((a, v))
+    }
+
+    #[test]
+    fn column_major_preserves_scalar_eigen_bits() {
+        for n in [1usize, 2, 3, 8, 17, 64, 128] {
+            for asymmetric in [false, true] {
+                let mut a = vec![0f64; n * n];
+                for i in 0..n {
+                    for j in i..n {
+                        let v = (((i * 31 + j * 17 + i * j * 7) % 509) as f64 - 254.) / 17.;
+                        a[i * n + j] = v;
+                        a[j * n + i] = if asymmetric && i != j { v + 1e-14 } else { v };
+                    }
+                }
+                let old = symmetric_eigen_scalar(a.clone(), n);
+                let new = symmetric_eigen(a, n);
+                match (old, new) {
+                    (Ok((a, v)), Ok((b, w))) => {
+                        assert_eq!(
+                            a.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                            b.iter().map(|x| x.to_bits()).collect::<Vec<_>>()
+                        );
+                        assert_eq!(
+                            v.iter().map(|x| x.to_bits()).collect::<Vec<_>>(),
+                            w.iter().map(|x| x.to_bits()).collect::<Vec<_>>()
+                        );
+                    }
+                    (Err(a), Err(b)) => assert_eq!(a, b),
+                    other => panic!("n={n} asymmetric={asymmetric} {other:?}"),
+                }
+            }
+        }
+        let (a, v) = symmetric_eigen(vec![0.; 16], 4).unwrap();
+        assert_eq!(a, vec![0.; 16]);
+        assert_eq!(
+            v,
+            [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.]
+        );
+        assert!(symmetric_eigen(vec![f64::NAN], 1).is_err());
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

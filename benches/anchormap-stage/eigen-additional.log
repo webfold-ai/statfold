@@ -1,0 +1,6 @@
+round=0 ms=99.382206 exact=375 grid=0 split=0 outlier=0 max_grid=0
+7d65c3ee4a574db30c93d5736b688849d73705f8650cb7ca722f37a3b85163ca  scurve256-candidate.f32
+round=0 ms=57.836639 exact=375 grid=0 split=0 outlier=0 max_grid=0
+603f52f49fef98acfc6a94407d84a5ac958980d15915fe36b67d2c41380d6363  wine178-candidate.f32
+round=0 ms=336.988234 exact=375 grid=0 split=0 outlier=0 max_grid=0
+cede35cdcf3f030a415d07667c8608fa77257dcd5704aaecfc462495da4d2582  hierarchy512-candidate.f32
