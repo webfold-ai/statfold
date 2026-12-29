@@ -1,0 +1,7 @@
+/target/
+/build/
+/wrangler.jsonc
+/.dev.vars
+/.wrangler/
+/api-token
+/*.token

@@ -1,0 +1,92 @@
+# Example only: build/push your own image and create the token Secret first.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: statfold-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: statfold-api
+  template:
+    metadata:
+      labels:
+        app: statfold-api
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: api
+        image: statfold-api:local
+        ports:
+        - containerPort: 8787
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8787
+        resources:
+          requests:
+            cpu: 100m
+            memory: 64Mi
+          limits:
+            cpu: "1"
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+        volumeMounts:
+        - name: token
+          mountPath: /run/secrets
+          readOnly: true
+        - name: temp
+          mountPath: /tmp
+      volumes:
+      - name: token
+        secret:
+          secretName: statfold-api-token
+          defaultMode: 0440
+          items:
+          - key: token
+            path: statfold-token
+      - name: temp
+        emptyDir:
+          sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: statfold-api
+spec:
+  selector:
+    app: statfold-api
+  ports:
+  - port: 8787
+    targetPort: 8787
+  type: ClusterIP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: statfold-api
+spec:
+  podSelector:
+    matchLabels:
+      app: statfold-api
+  policyTypes: [Ingress, Egress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          statfold-client: "true"
+    ports:
+    - protocol: TCP
+      port: 8787
+  egress: []

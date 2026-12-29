@@ -82,3 +82,7 @@ anything that could not be verified, are listed in [ATTRIBUTION.md](ATTRIBUTION.
 as described in [SECURITY.md](SECURITY.md); contribution notes are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 **Webfold AI** — <https://webfold.ai>
+
+## Run the actual statistics API
+
+The independent [self-host API](service/README.md) accepts your own bounded numeric input, with operator Bearer authentication and real Rust Moments/DdSketch. Build and run locally on Workerd, or follow the separate Worker, Docker and Kubernetes setup. It is not an activated hosted Webfold endpoint and does not persist customer data.
