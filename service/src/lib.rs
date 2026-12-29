@@ -4,7 +4,6 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 use statfold::{DdSketch, Moments};
-use subtle::ConstantTimeEq;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
@@ -18,27 +17,7 @@ const MAX_MAGNITUDE: f64 = 1e100;
 // No signed identity or cross-workspace/customer authorization is inferred.
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub fn authorize(secret: &str, authorization: &str) -> u8 {
-    let s = secret.as_bytes();
-    if s.len() != 64
-        || !s
-            .iter()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
-        || s.iter()
-            .copied()
-            .collect::<std::collections::BTreeSet<_>>()
-            .len()
-            < 8
-        || (1..=32).any(|period| 64 % period == 0 && (period..64).all(|i| s[i] == s[i % period]))
-    {
-        return 0; // service not configured
-    }
-    let Some(token) = authorization.strip_prefix("Bearer ") else {
-        return 2;
-    };
-    if token.len() != 64 || !bool::from(s.ct_eq(token.as_bytes())) {
-        return 2;
-    }
-    1
+    servelet_operator_token::authorize(secret, authorization) as u8
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]

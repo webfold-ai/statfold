@@ -32,6 +32,8 @@ try{
  assert.equal((await(await status(fetch(origin+"/contract.json"),200)).json()).hosted_webfold_auth,false);
  await status(post("/v1/summary",{values:[3,4]},null),401);
  await status(post("/v1/summary",{values:[3,4]},"incorrect"),401);
+ await status(post("/v1/summary",{values:[3,4]},"a".repeat(1024)),401);
+ await status(post("/v1/summary",{values:[3,4]},token+", Bearer "+token),401);
  const r=await(await status(post("/v1/summary",{values:[1,2,null,3,4,5],quantiles:[0,0.5,1]}),200)).json();
  assert.equal(r.statistics.count,5);assert.equal(r.statistics.missing,1);assert.equal(r.statistics.mean,3);
  assert.equal(r.statistics.sample_variance,2.5);assert.equal(r.retained,false);

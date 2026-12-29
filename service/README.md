@@ -97,3 +97,11 @@ The manifest is private ClusterIP, no Ingress, no service account token, read-on
 Exact Statfold source main 5ae5dbee84ee8d5b94fec639e6e9951e1ed849d4. Native library 64/64; native API 4/4; locked release WASM build and actual local standalone Workerd HTTP 20/20. Covers distinct caller inputs, null/missing, native moments/quantiles/merge, authorization, weak secret refusal, limit/duplicate/unknown fields, and no cross-request retained state. Actual local runtime 2026-12-17; no remote deployment or customer records. The numerical test tolerances follow the existing core's documented floating-point bounds; no benchmark, business decision, policy/authorization or commercial entitlement claim. Docker/Kubernetes specifications are source-only, no actual infrastructure provisioned.
 
 Self-hosting workflow follows the practical clone, configure private secrets, build, test and explicit operator deployment model of [BugDrop's guide](https://bugdrop.dev/docs/self-hosting), without reusing its app, secrets or deployment defaults.
+
+Shared admission follow-up: exact Servelet operator token pin
+`319e58066fa8205ced4f3d61f361b91c8a6e7ec9`. Existing independent operator
+contract is unchanged. Worker bounds the string ABI before WASM admission
+and never logs or retains credentials. Locked native adapter remains 4/4;
+fresh locked WASM built and actual local Workerd passes 22/22, including
+overlong and combined credential refusal. New WASM SHA-256
+`5ed5f4c74b3d64eb74a7235919b598039bdf52c494d8f424ef31602e03fc5242`.

@@ -28,8 +28,11 @@ export default {async fetch(request,env){
  const url=new URL(request.url);
  if(url.search||url.hash)return json(404,{error:"not_found"});
  if(request.headers.get("origin")&&request.headers.get("origin")!==url.origin)return json(403,{error:"origin_refused"});
- const secret=typeof env.STATFOLD_API_TOKEN==="string"?env.STATFOLD_API_TOKEN:"";
- const gate=authorize(secret,request.headers.get("authorization")??"");
+ // Bound the Rust/WASM string transfer; never retain or log credential values.
+ const configured=env.STATFOLD_API_TOKEN;
+ const secret=typeof configured==="string"&&configured.length===64?configured:"";
+ const supplied=request.headers.get("authorization")??"";
+ const gate=authorize(secret,supplied.length<=71?supplied:"");
  if(request.method==="GET"&&url.pathname==="/health")return json(gate===0?503:200,{ok:gate!==0,service:"statfold-api",version:1});
  if(request.method==="GET"&&url.pathname==="/contract.json")return json(200,contract);
  if(request.method!=="POST"||!["/v1/summary","/v1/merge"].includes(url.pathname))return json(404,{error:"not_found"});
