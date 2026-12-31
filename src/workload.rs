@@ -86,3 +86,56 @@ mod tests {
         assert!(paired_family(&a, &a, 0.95).is_none());
     }
 }
+
+/// Exact paired joint sign-flip test for a predeclared endpoint family.
+/// The statistic is the sum of squared standardized paired mean shifts,
+/// with each endpoint scaled by its sign-invariant sum of squares. One
+/// common sign flip per trial preserves cross-endpoint dependence.
+/// Requires independent, jointly sign-exchangeable paired differences
+/// under the null. Exponential cost, bounded to 20 trials and 32 endpoints.
+pub fn joint_sign_flip(differences: &[Vec<f64>]) -> Option<(f64, u64, u64)> {
+    let n = differences.len();
+    let d = differences.first()?.len();
+    if !(2..=20).contains(&n) || !(1..=32).contains(&d) {
+        return None;
+    }
+    let mut scale = vec![0.0; d];
+    for row in differences {
+        if row.len() != d || row.iter().any(|x| !x.is_finite()) {
+            return None;
+        }
+        for (s, x) in scale.iter_mut().zip(row) {
+            *s += x * x;
+        }
+    }
+    if scale.iter().any(|s| !s.is_finite() || *s <= 0.0) {
+        return None;
+    }
+    let statistic = |mask: u64| {
+        let mut sums = vec![0.0; d];
+        for (i, row) in differences.iter().enumerate() {
+            let sign = if mask & (1 << i) == 0 { 1.0 } else { -1.0 };
+            for (s, x) in sums.iter_mut().zip(row) {
+                *s += sign * x;
+            }
+        }
+        sums.iter().zip(&scale).map(|(s, v)| s * s / v).sum::<f64>()
+    };
+    let observed = statistic(0);
+    let all = 1u64 << n;
+    // Count ties conservatively, allowing only a tiny floating-point tolerance.
+    let tol = observed.abs().max(1.0) * 1e-12;
+    let count = (0..all)
+        .filter(|&mask| statistic(mask) >= observed - tol)
+        .count() as u64;
+    Some((observed, count, all))
+}
+
+#[cfg(test)]
+#[test]
+fn joint_flip_preserves_cross_endpoint_dependence() {
+    let rows = vec![vec![1., 2.]; 6];
+    let (_, num, den) = joint_sign_flip(&rows).unwrap();
+    assert_eq!((num, den), (2, 64));
+    assert!(joint_sign_flip(&[vec![0., 1.], vec![0., 2.]]).is_none());
+}
