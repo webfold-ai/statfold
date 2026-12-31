@@ -21,6 +21,7 @@ pub mod reliability;
 pub mod rng;
 pub mod sketch;
 pub mod special;
+pub mod workload;
 
 pub use concentration::{Audit, Concentration, Verdict};
 pub use gram::{Fit, Gram, GramError};
