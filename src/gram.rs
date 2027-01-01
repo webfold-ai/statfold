@@ -99,6 +99,43 @@ impl Gram {
         true
     }
 
+    /// Fold a row-major batch using an upper-triangle rank-k backend such as
+    /// `apeiron::gram::add_upper`. The backend must add in row order and
+    /// preserve the lower triangle. Reject malformed batches atomically.
+    pub fn push_batch_with(
+        &mut self,
+        x: &[f64],
+        y: &[f64],
+        workers: usize,
+        add_upper: impl FnOnce(&[f64], usize, &mut [f64], usize) -> bool,
+    ) -> bool {
+        if self.d == 0
+            || workers == 0
+            || y.len().checked_mul(self.d) != Some(x.len())
+            || self.n.checked_add(y.len() as u64).is_none()
+            || !x.iter().chain(y).all(|v| v.is_finite())
+        {
+            return false;
+        }
+        if y.is_empty() {
+            return true;
+        }
+        let mut xx = self.xx.clone();
+        if !add_upper(x, self.d, &mut xx, workers) || !xx.iter().all(|v| v.is_finite()) {
+            return false;
+        }
+        self.xx = xx;
+        for (row, &target) in x.chunks_exact(self.d).zip(y) {
+            for ((sum, cross), xi) in self.sx.iter_mut().zip(&mut self.xy).zip(row) {
+                *sum += xi;
+                *cross += xi * target;
+            }
+            self.sy += target;
+            self.yy += target * target;
+        }
+        self.n += y.len() as u64;
+        true
+    }
     pub fn merge(&mut self, o: &Gram) -> Result<(), GramError> {
         if o.d != self.d {
             return Err(GramError::DimMismatch);
@@ -194,23 +231,31 @@ impl Gram {
 
 /// Lower Cholesky factor of a symmetric matrix, or None if not positive definite.
 fn cholesky(a: &[f64], d: usize) -> Option<Vec<f64>> {
-    let mut l = vec![0.0; d * d];
+    // Right-looking factorisation. Each trailing entry sees the same
+    // sequence of subtractions as the scalar dot product. Walking across
+    // independent entries permits SIMD without reassociating any sum.
+    let mut l = a.to_vec();
     let scale = (0..d).map(|i| a[i * d + i].abs()).fold(0.0, f64::max);
-    for i in 0..d {
-        for j in 0..=i {
-            let mut s = a[i * d + j];
-            for k in 0..j {
-                s -= l[i * d + k] * l[j * d + k];
-            }
-            if i == j {
-                if !s.is_finite() || s <= scale * 1e-13 {
-                    return None;
-                }
-                l[i * d + i] = s.sqrt();
-            } else {
-                l[i * d + j] = s / l[j * d + j];
+    for k in 0..d {
+        let pivot = l[k * d + k];
+        if !pivot.is_finite() || pivot <= scale * 1e-13 {
+            return None;
+        }
+        let diag = pivot.sqrt();
+        l[k * d + k] = diag;
+        let (above, below) = l.split_at_mut((k + 1) * d);
+        let factors = &mut above[k * d + k + 1..];
+        for (row, factor) in below.chunks_exact_mut(d).zip(factors.iter_mut()) {
+            row[k] /= diag;
+            *factor = row[k];
+        }
+        for (i, row) in below.chunks_exact_mut(d).enumerate() {
+            let v = row[k];
+            for (dst, w) in row[k + 1..=k + 1 + i].iter_mut().zip(factors.iter()) {
+                *dst -= v * w;
             }
         }
+        factors.fill(0.);
     }
     Some(l)
 }
@@ -329,5 +374,106 @@ mod tests {
             Gram::new(2).merge(&Gram::new(3)),
             Err(GramError::DimMismatch)
         );
+    }
+}
+/// Solve a row-major, multi-target ridge problem with one Gram and one
+/// Cholesky factor. The input's final column may be a constant for a
+/// regularised intercept. Output is feature-major, then target.
+/// The backend must add XᵀX to the upper triangle.
+pub fn ridge_many_with(
+    x: &[f64],
+    d: usize,
+    y: &[f64],
+    outputs: usize,
+    lambda: f64,
+    workers: usize,
+    add_upper: impl FnOnce(&[f64], usize, &mut [f64], usize) -> bool,
+) -> Result<Vec<f64>, GramError> {
+    if d == 0
+        || outputs == 0
+        || workers == 0
+        || x.is_empty()
+        || !x.len().is_multiple_of(d)
+        || (x.len() / d).checked_mul(outputs) != Some(y.len())
+        || !x.iter().chain(y).all(|v| v.is_finite())
+    {
+        return Err(GramError::DimMismatch);
+    }
+    if !lambda.is_finite() || lambda < 0. {
+        return Err(GramError::NotPositiveDefinite);
+    }
+    let mut matrix = vec![0.; d.checked_mul(d).ok_or(GramError::DimMismatch)?];
+    if !add_upper(x, d, &mut matrix, workers) {
+        return Err(GramError::DimMismatch);
+    }
+    for i in 0..d {
+        matrix[i * d + i] += lambda;
+        for j in 0..i {
+            matrix[i * d + j] = matrix[j * d + i];
+        }
+    }
+    let factor = cholesky(&matrix, d).ok_or(GramError::NotPositiveDefinite)?;
+    let mut weights = vec![0.; d.checked_mul(outputs).ok_or(GramError::DimMismatch)?];
+    for (row, targets) in x.chunks_exact(d).zip(y.chunks_exact(outputs)) {
+        for (v, w) in row.iter().zip(weights.chunks_exact_mut(outputs)) {
+            for (t, c) in targets.iter().zip(w) {
+                *c += v * t;
+            }
+        }
+    }
+    for j in 0..outputs {
+        let rhs: Vec<_> = weights[j..].iter().step_by(outputs).copied().collect();
+        for (w, v) in weights[j..]
+            .iter_mut()
+            .step_by(outputs)
+            .zip(chol_solve(&factor, d, &rhs))
+        {
+            *w = v;
+        }
+    }
+    if weights.iter().all(|v| v.is_finite()) {
+        Ok(weights)
+    } else {
+        Err(GramError::NotPositiveDefinite)
+    }
+}
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+    fn scalar(x: &[f64], d: usize, out: &mut [f64], _: usize) -> bool {
+        for r in x.chunks_exact(d) {
+            for i in 0..d {
+                for j in i..d {
+                    out[i * d + j] += r[i] * r[j];
+                }
+            }
+        }
+        true
+    }
+    #[test]
+    fn batch_transaction() {
+        let mut a = Gram::new(2);
+        a.push(&[1., 2.], 3.);
+        let mut expected = a.clone();
+        assert!(!a.push_batch_with(&[1., 2.], &[1.], 1, |_, _, m, _| {
+            m.fill(7.);
+            false
+        }));
+        assert!(!a.push_batch_with(&[1., f64::NAN], &[1.], 1, scalar));
+        assert_eq!(a, expected);
+        assert!(a.push_batch_with(&[3., 4., 5., 6.], &[2., 1.], 1, scalar));
+        expected.push(&[3., 4.], 2.);
+        expected.push(&[5., 6.], 1.);
+        assert_eq!(a, expected);
+    }
+    #[test]
+    fn multi_target_layout() {
+        let x = [1., 0., 0., 1., 1., 1.];
+        let w = ridge_many_with(&x, 2, &[2., 3., 4., 5., 6., 8.], 2, 0., 1, scalar).unwrap();
+        for (v, t) in w.iter().zip([2., 3., 4., 5.]) {
+            assert!((v - t).abs() < 1e-12);
+        }
+        assert!(ridge_many_with(&x, 2, &[1.], 2, 0., 1, scalar).is_err());
     }
 }
